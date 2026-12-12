@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.streampilot.dev/events/PlaybackError.v1.json",
+  "title": "PlaybackErrorV1",
+  "description": "A title's playback error rate crossed its threshold in a time window. Producer: playback telemetry consumer. Consumers: SNS alert, ops dashboard.",
+  "x-event-type": "PlaybackError",
+  "x-event-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "titleId",
+    "windowStart",
+    "windowEnd",
+    "starts",
+    "errors",
+    "errorRate",
+    "threshold",
+    "topErrorCodes"
+  ],
+  "properties": {
+    "titleId": { "type": "string", "format": "uuid" },
+    "windowStart": { "type": "string", "format": "date-time" },
+    "windowEnd": { "type": "string", "format": "date-time" },
+    "starts": { "type": "integer", "minimum": 0 },
+    "errors": { "type": "integer", "minimum": 0 },
+    "errorRate": { "type": "number", "minimum": 0, "maximum": 1 },
+    "threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+    "topErrorCodes": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "title": "ErrorCodeCount",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "count"],
+        "properties": {
+          "code": { "type": "string", "minLength": 1 },
+          "count": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  }
+}

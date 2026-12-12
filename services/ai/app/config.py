@@ -1,0 +1,74 @@
+"""Service configuration, validated from environment variables at startup.
+
+The service refuses to start with a bad configuration (wrong provider name,
+missing model id, missing API key) instead of failing on the first request.
+"""
+
+from functools import lru_cache
+from typing import Literal, Self
+
+from pydantic import AnyHttpUrl, Field, PostgresDsn, RedisDsn, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+LlmProvider = Literal["bedrock", "openai", "anthropic", "fake"]
+EmbeddingProvider = Literal["bedrock", "openai", "fake"]
+
+
+class Settings(BaseSettings):
+    """Every field maps to the upper-case env var of the same name, e.g. LLM_PROVIDER."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", env_ignore_empty=True, extra="ignore"
+    )
+
+    service_name: str = "ai"
+    environment: Literal["development", "test", "production"] = "development"
+    port: int = Field(default=8000, ge=1, le=65535)
+    log_level: Literal["critical", "error", "warning", "info", "debug"] = "info"
+
+    database_url: PostgresDsn
+    redis_url: RedisDsn
+
+    # Model ids come from the environment, never from code: they change per region and over time.
+    llm_provider: LlmProvider = "fake"
+    llm_model_large: str | None = None
+    llm_model_small: str | None = None
+
+    embedding_provider: EmbeddingProvider = "fake"
+    embedding_model: str | None = None
+    embedding_dimensions: int = Field(default=1024, gt=0, le=4096)
+
+    aws_region: str = "us-east-1"
+    aws_endpoint_url: AnyHttpUrl | None = None
+    openai_api_key: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
+
+    otel_exporter_otlp_endpoint: AnyHttpUrl | None = None
+
+    @model_validator(mode="after")
+    def check_provider_settings(self) -> Self:
+        problems: list[str] = []
+        missing_models = not self.llm_model_large or not self.llm_model_small
+        if self.llm_provider != "fake" and missing_models:
+            problems.append(
+                f"LLM_MODEL_LARGE and LLM_MODEL_SMALL are required when "
+                f"LLM_PROVIDER={self.llm_provider}"
+            )
+        if self.embedding_provider != "fake" and not self.embedding_model:
+            problems.append(
+                f"EMBEDDING_MODEL is required when EMBEDDING_PROVIDER={self.embedding_provider}"
+            )
+        uses_openai = "openai" in (self.llm_provider, self.embedding_provider)
+        if uses_openai and self.openai_api_key is None:
+            problems.append("OPENAI_API_KEY is required when a provider is openai")
+        if self.llm_provider == "anthropic" and self.anthropic_api_key is None:
+            problems.append("ANTHROPIC_API_KEY is required when LLM_PROVIDER=anthropic")
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Settings for the running process, loaded once."""
+    return Settings()

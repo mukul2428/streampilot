@@ -1,0 +1,37 @@
+{
+  "name": "streampilot",
+  "version": "0.0.0",
+  "private": true,
+  "description": "OTT streaming platform with a GraphQL BFF and a GenAI content-ops copilot",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "generate": "turbo run generate",
+    "check:generated": "turbo run generate && git diff --exit-code -- '**/generated/**'",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "infra:up": "./scripts/infra-up.sh",
+    "infra:down": "docker compose -f docker/docker-compose.yml down",
+    "infra:reset": "docker compose -f docker/docker-compose.yml down -v",
+    "infra:logs": "docker compose -f docker/docker-compose.yml logs -f",
+    "dev:up": "pnpm infra:up",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@streampilot/config": "workspace:*",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.2",
+    "turbo": "^2.11.14",
+    "typescript": "~6.0.3"
+  }
+}

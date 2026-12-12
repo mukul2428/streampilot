@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - services/*
+  - packages/*
+  - lambdas/*
+minimumReleaseAgeExclude:
+  - eslint-scope@9.1.3
+  - eslint@10.17.0
+# Dependency install scripts are blocked unless listed here (pnpm 10+ default).
+allowBuilds:
+  esbuild: true # tsx's bundled binary check
+  '@parcel/watcher': false # ships prebuilt binaries; its script only builds from source

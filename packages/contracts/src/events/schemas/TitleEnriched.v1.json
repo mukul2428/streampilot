@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.streampilot.dev/events/TitleEnriched.v1.json",
+  "title": "TitleEnrichedV1",
+  "description": "The AI service drafted metadata. It is a proposal: an editor accepts or edits it. Producer: ai. Consumers: workflow, catalog.",
+  "x-event-type": "TitleEnriched",
+  "x-event-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "jobId",
+    "titleId",
+    "processInstanceKey",
+    "proposal",
+    "model",
+    "promptVersion",
+    "confidence"
+  ],
+  "properties": {
+    "jobId": { "type": "string", "format": "uuid" },
+    "titleId": { "type": "string", "format": "uuid" },
+    "processInstanceKey": { "type": "string", "minLength": 1 },
+    "proposal": {
+      "title": "MetadataProposal",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["synopsis", "shortSynopsis", "genres", "moods", "tags", "maturityRating"],
+      "properties": {
+        "synopsis": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "shortSynopsis": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "genres": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 5 },
+        "moods": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 5 },
+        "tags": { "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 20 },
+        "maturityRating": {
+          "title": "MaturityRating",
+          "type": "string",
+          "enum": ["U", "UA7", "UA13", "UA16", "A"]
+        }
+      }
+    },
+    "model": { "type": "string", "minLength": 1 },
+    "promptVersion": { "type": "string", "minLength": 1 },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+  }
+}

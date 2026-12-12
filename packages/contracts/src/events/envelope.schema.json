@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.streampilot.dev/events/envelope.json",
+  "title": "EventEnvelopeSchema",
+  "description": "Wrapper around every domain event. On EventBridge the whole envelope is the event detail and the detail-type is '<type>.v<version>'.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "type", "version", "source", "time", "data"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique event id. Consumers dedupe on it."
+    },
+    "type": { "type": "string", "pattern": "^[A-Z][A-Za-z]+$" },
+    "version": { "type": "integer", "minimum": 1 },
+    "source": {
+      "type": "string",
+      "pattern": "^streampilot\\.[a-z][a-z-]*$",
+      "description": "Producer, e.g. streampilot.catalog"
+    },
+    "time": { "type": "string", "format": "date-time" },
+    "traceparent": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+      "description": "W3C trace context, so one trace spans the async hop."
+    },
+    "correlationId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Ties together the events of one business flow, e.g. one title's approval."
+    },
+    "data": { "type": "object" }
+  }
+}

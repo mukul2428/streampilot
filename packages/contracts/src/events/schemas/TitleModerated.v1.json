@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.streampilot.dev/events/TitleModerated.v1.json",
+  "title": "TitleModeratedV1",
+  "description": "AI moderation result for a title. Producer: ai. Consumer: workflow (exclusive gateway on result).",
+  "x-event-type": "TitleModerated",
+  "x-event-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "jobId",
+    "titleId",
+    "processInstanceKey",
+    "result",
+    "flags",
+    "model",
+    "promptVersion"
+  ],
+  "properties": {
+    "jobId": { "type": "string", "format": "uuid" },
+    "titleId": { "type": "string", "format": "uuid" },
+    "processInstanceKey": { "type": "string", "minLength": 1 },
+    "result": {
+      "title": "ModerationResult",
+      "type": "string",
+      "enum": ["OK", "NEEDS_ATTENTION", "BLOCKED"]
+    },
+    "flags": {
+      "type": "array",
+      "items": {
+        "title": "ModerationFlag",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "severity", "message"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "e.g. MATURITY_MISMATCH, PII, UNSAFE_CONTENT"
+          },
+          "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+          "message": { "type": "string", "minLength": 1 },
+          "field": { "type": "string", "description": "Metadata field the flag refers to, if any" }
+        }
+      }
+    },
+    "model": { "type": "string", "minLength": 1 },
+    "promptVersion": { "type": "string", "minLength": 1 }
+  }
+}

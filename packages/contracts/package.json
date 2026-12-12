@@ -1,0 +1,42 @@
+{
+  "name": "@streampilot/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Versioned event JSON Schemas, generated TypeScript types and runtime validation",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schemas/*": "./src/events/schemas/*"
+  },
+  "files": [
+    "dist",
+    "src/events/schemas",
+    "openapi"
+  ],
+  "scripts": {
+    "generate": "tsx scripts/generate.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "jest --coverage"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
+  },
+  "devDependencies": {
+    "@streampilot/config": "workspace:*",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.17.0",
+    "jest": "^30.5.2",
+    "json-schema-to-typescript": "^16.0.0",
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  }
+}

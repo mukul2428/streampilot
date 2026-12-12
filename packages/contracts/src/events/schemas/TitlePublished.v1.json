@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.streampilot.dev/events/TitlePublished.v1.json",
+  "title": "TitlePublishedV1",
+  "description": "A title went live. Producer: catalog. Consumers: bff (cache invalidation), ai (re-embed), SNS notification.",
+  "x-event-type": "TitlePublished",
+  "x-event-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["titleId", "slug", "publishedAt", "publishedBy"],
+  "properties": {
+    "titleId": { "type": "string", "format": "uuid" },
+    "slug": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "publishedAt": { "type": "string", "format": "date-time" },
+    "publishedBy": { "type": "string", "minLength": 1 }
+  }
+}

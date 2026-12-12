@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.streampilot.dev/events/TitleModerationRequested.v1.json",
+  "title": "TitleModerationRequestedV1",
+  "description": "The workflow asks the AI service to moderate a title's metadata. Producer: workflow. Consumer: ai (via SQS ai-jobs). Not in spec section 7.3; added because the ai-jobs queue carries moderation jobs.",
+  "x-event-type": "TitleModerationRequested",
+  "x-event-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jobId", "titleId", "processInstanceKey"],
+  "properties": {
+    "jobId": { "type": "string", "format": "uuid" },
+    "titleId": { "type": "string", "format": "uuid" },
+    "processInstanceKey": { "type": "string", "minLength": 1 }
+  }
+}

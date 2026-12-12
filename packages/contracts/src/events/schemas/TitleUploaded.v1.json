@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.streampilot.dev/events/TitleUploaded.v1.json",
+  "title": "TitleUploadedV1",
+  "description": "An editor uploaded source media for a draft title. Producer: lambda on-upload. Consumer: workflow (starts content-approval).",
+  "x-event-type": "TitleUploaded",
+  "x-event-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["titleId", "bucket", "objectKey", "contentType", "sizeBytes", "uploadedBy"],
+  "properties": {
+    "titleId": { "type": "string", "format": "uuid" },
+    "bucket": { "type": "string", "minLength": 3 },
+    "objectKey": {
+      "type": "string",
+      "minLength": 1,
+      "description": "S3 key, uploads/<titleId>/<fileName>"
+    },
+    "contentType": { "type": "string", "minLength": 1 },
+    "sizeBytes": { "type": "integer", "minimum": 0 },
+    "uploadedBy": {
+      "type": "string",
+      "minLength": 1,
+      "description": "User id (JWT sub) of the uploader"
+    }
+  }
+}

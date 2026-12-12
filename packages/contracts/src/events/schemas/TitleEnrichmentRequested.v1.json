@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.streampilot.dev/events/TitleEnrichmentRequested.v1.json",
+  "title": "TitleEnrichmentRequestedV1",
+  "description": "The workflow asks the AI service to draft metadata for a title. Producer: workflow. Consumer: ai (via SQS ai-jobs).",
+  "x-event-type": "TitleEnrichmentRequested",
+  "x-event-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jobId", "titleId", "processInstanceKey", "attempt"],
+  "properties": {
+    "jobId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Idempotency key for the AI job"
+    },
+    "titleId": { "type": "string", "format": "uuid" },
+    "processInstanceKey": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Camunda process instance, for message correlation"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3,
+      "description": "1 for the first pass, 2-3 after a reviewer requested changes"
+    },
+    "reviewerNotes": { "type": "string", "maxLength": 4000 }
+  }
+}
