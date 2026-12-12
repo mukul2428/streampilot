@@ -69,4 +69,5 @@ export function createRedis(url: string): Redis {
 export const cacheKeys = {
   home: (device: string) => `bff:v1:home:${device}`,
   titleBySlug: (slug: string) => `bff:v1:title:slug:${slug}`,
+  similar: (titleId: string, limit: number) => `bff:v1:title:similar:${titleId}:${limit}`,
 };

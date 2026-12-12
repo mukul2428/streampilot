@@ -157,6 +157,24 @@ export class Rail {
   device: DeviceType;
 }
 
+export enum MatchSource {
+  VECTOR = 'VECTOR',
+  KEYWORD = 'KEYWORD',
+}
+registerEnumType(MatchSource, {
+  name: 'MatchSource',
+  description: 'How a search hit was found: by meaning (VECTOR) or by words (KEYWORD)',
+});
+
+@ObjectType({ description: 'A semantic search result' })
+export class SearchHit {
+  @Field(() => Title) title: Title;
+  @Field(() => Float, { description: 'Ranking score; only the order is meaningful' })
+  score: number;
+  @Field(() => [MatchSource]) matchedBy: MatchSource[];
+  @Field({ description: 'Short reason this title fits the search' }) why: string;
+}
+
 @ObjectType()
 export class SearchResult {
   @Field() query: string;

@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 ./scripts/infra-up.sh
 
 # Local env files from the committed examples (all git-ignored).
-for dir in services/catalog services/entitlement services/playback services/bff; do
+for dir in services/catalog services/entitlement services/playback services/bff services/ai; do
   if [ ! -f "$dir/.env" ]; then
     cp "$dir/.env.example" "$dir/.env"
     echo "Created $dir/.env"
@@ -28,6 +28,9 @@ pnpm --filter @streampilot/catalog db:migrate
 pnpm --filter @streampilot/catalog db:seed
 pnpm --filter @streampilot/entitlement db:seed
 
+# Python dependencies for the AI service (fast when already installed).
+(cd services/ai && uv sync --locked --quiet)
+
 cat <<'MSG'
 
 Starting StreamPilot:
@@ -36,6 +39,7 @@ Starting StreamPilot:
   Catalog      http://localhost:4001/docs
   Entitlement  http://localhost:4002/docs
   Playback     http://localhost:4003/docs
+  AI           http://localhost:8000/docs  (embeds the catalog on first start)
 MSG
 
 exec pnpm turbo run dev \
@@ -43,4 +47,5 @@ exec pnpm turbo run dev \
   --filter=@streampilot/bff \
   --filter=@streampilot/catalog \
   --filter=@streampilot/entitlement \
-  --filter=@streampilot/playback
+  --filter=@streampilot/playback \
+  --filter=@streampilot/ai

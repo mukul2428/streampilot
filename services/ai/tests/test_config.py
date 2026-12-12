@@ -6,6 +6,8 @@ from app.config import Settings, get_settings
 BASE_ENV = {
     "DATABASE_URL": "postgresql://ai_svc:ai_svc@localhost:5432/ai",
     "REDIS_URL": "redis://localhost:6379/0",
+    "INTERNAL_TOKEN_SECRET": "test-secret-that-is-at-least-32-characters",
+    "CATALOG_URL": "http://localhost:4001",
 }
 
 
@@ -24,14 +26,22 @@ def test_defaults_to_the_offline_fake_provider(env: pytest.MonkeyPatch) -> None:
     assert settings.port == 8000
 
 
-def test_requires_database_and_redis(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_requires_connections_and_the_internal_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir("/")
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.delenv("REDIS_URL", raising=False)
+    for key in BASE_ENV:
+        monkeypatch.delenv(key, raising=False)
     with pytest.raises(ValidationError) as error:
         Settings()
     fields = {e["loc"][0] for e in error.value.errors()}
-    assert fields == {"database_url", "redis_url"}
+    assert fields == {"database_url", "redis_url", "internal_token_secret", "catalog_url"}
+
+
+def test_langfuse_is_off_unless_fully_configured(env: pytest.MonkeyPatch) -> None:
+    env.setenv("LANGFUSE_PUBLIC_KEY", "pk")
+    assert Settings().langfuse_enabled is False
+    env.setenv("LANGFUSE_SECRET_KEY", "sk")
+    env.setenv("LANGFUSE_HOST", "https://langfuse.example.com")
+    assert Settings().langfuse_enabled is True
 
 
 def test_real_provider_needs_model_ids(env: pytest.MonkeyPatch) -> None:

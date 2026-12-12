@@ -4,9 +4,9 @@ An OTT (Netflix-style) streaming platform: a Node.js/TypeScript GraphQL BFF and 
 plus a Python LangGraph multi-agent content-ops copilot on Amazon Bedrock that enriches, moderates
 and searches content, with Camunda BPMN approval workflows and event-driven AWS services.
 
-> **Status: Phase 1 (core OTT) done.** Sign in, browse device-aware home rails, open a title,
-> search, and play HLS video, with plan entitlement and concurrent-stream limits enforced by the
-> backend. See [Roadmap](#roadmap).
+> **Status: Phase 2 (semantic search) done.** Sign in, browse device-aware home rails, play HLS
+> video with plan entitlement and stream limits, search by meaning ("feel-good family movie")
+> with a reason per result, and see "More like this" on every title. See [Roadmap](#roadmap).
 
 ## Prerequisites
 
@@ -52,6 +52,20 @@ cd services/ai && uv sync && uv run pytest    # Python service
 
 Playback uses public test streams (Mux, Shaka, Unified Streaming), so it needs internet access.
 
+### Try it (Phase 2 acceptance)
+
+1. Search for a description, not a title: “something scary”, “romantic comedy”, “tense crime
+   thriller”. Each result shows **why it matched**. **Search by exact words instead** switches to
+   the catalog's keyword search.
+2. Open any title: the **More like this** rail lists its nearest titles by meaning (episodes
+   show their series' neighbours).
+3. See what the models cost: `GET http://localhost:8000/usage` as an editor (via the BFF's
+   internal token), or `SELECT * FROM ai.llm_call` in the `ai` database. With the default local
+   embedding model, every call costs $0 and still records its tokens and latency.
+
+On first start, the AI service downloads its embedding model (about 70 MB, once) and embeds the
+184 published movies and series in a few seconds.
+
 ### Local infrastructure
 
 | Service                | Address                 | Notes                                                                                                                                              |
@@ -65,12 +79,13 @@ Playback uses public test streams (Mux, Shaka, Unified Streaming), so it needs i
 LocalStack runs image 4.14, the last one that needs no auth token. To use a current release,
 see [ADR 0002](docs/adr/0002-localstack-image.md) and `docker/.env.example`.
 
-## Services (Phase 1)
+## Services
 
 ```
 browser ──► apps/web (Next.js) ──► services/bff (GraphQL) ──┬─► catalog      (Postgres, Prisma)
             Auth.js + Keycloak       JWT check, DataLoader,  ├─► entitlement  (DynamoDB)
-                                     Redis cache, limits     └─► playback     (DynamoDB, S3) ─► catalog, entitlement
+                                     Redis cache, limits     ├─► playback     (DynamoDB, S3) ─► catalog, entitlement
+                                                             └─► ai (FastAPI) (Postgres + pgvector) ─► catalog
 ```
 
 | App / service | Port | Does                                                                                         | Docs                                  |
@@ -80,6 +95,7 @@ browser ──► apps/web (Next.js) ──► services/bff (GraphQL) ──┬�
 | `catalog`     | 4001 | Titles, series and episodes, collections (rails), trigram search; editors create and publish | http://localhost:4001/docs            |
 | `entitlement` | 4002 | Plans, grants, devices (max 5), concurrent-stream slots                                      | http://localhost:4002/docs            |
 | `playback`    | 4003 | Playback sessions, manifest URLs, heartbeats, progress (resume, continue watching)           | http://localhost:4003/docs            |
+| `ai`          | 8000 | Hybrid semantic search (pgvector + full text, RRF), similar titles, model-cost tracking      | [README](services/ai/README.md)       |
 
 - **Auth.** The web app signs in with Authorization Code + PKCE and keeps tokens on the server
   ([ADR 0006](docs/adr/0006-web-tokens-stay-on-the-server.md)). The BFF verifies the access
@@ -90,6 +106,10 @@ browser ──► apps/web (Next.js) ──► services/bff (GraphQL) ──┬�
   90 seconds ([ADR 0005](docs/adr/0005-entitlement-stream-slots.md)).
 - **Errors.** Every error has a stable `code` (`NOT_ENTITLED`, `CONCURRENCY_LIMIT_REACHED`, …)
   that passes from the service through GraphQL `extensions` to the UI.
+- **Semantic search.** The AI service embeds every published title with a local open model
+  (free and offline; Bedrock Titan V2 or OpenAI by setting) and merges vector and full-text
+  results with Reciprocal Rank Fusion. If it is down, `semanticSearch` falls back to keyword
+  search ([ADR 0007](docs/adr/0007-local-embeddings-and-ai-provider-abstraction.md)).
 - **Seed data.** 180 movies, 12 series with 144 episodes, 10 collections (some only on mobile or
   TV), all generated from a fixed random seed ([scripts/seed](scripts/seed)).
 
@@ -116,13 +136,14 @@ browser ──► apps/web (Next.js) ──► services/bff (GraphQL) ──┬�
 }
 ```
 
-### Not in Phase 1 (by design)
+### Not built yet (by design)
 
 | Item                                                          | Where                             |
 | ------------------------------------------------------------- | --------------------------------- |
 | Playback telemetry is logged, not yet sent to Kafka / Kinesis | Phase 4                           |
 | Cache invalidation on `TitlePublished` (cache TTLs for now)   | Phase 4                           |
-| `similar` titles and semantic search                          | Phase 2                           |
+| Bedrock / Langfuse in the cloud (local model, logs for now)   | Phase 6 (settings exist already)  |
+| Semantic cache, guardrails, RAG copilot                       | Phase 3                           |
 | Rate limiting                                                 | Phase 7                           |
 | TV-style UI (`/tv`)                                           | Phase 8                           |
 | Google SSO in Keycloak                                        | optional: needs OAuth credentials |
@@ -132,7 +153,8 @@ browser ──► apps/web (Next.js) ──► services/bff (GraphQL) ──┬�
 ```
 apps/            web (viewer) ✅, ops (dashboard)                   Phase 1, 3, 4
 services/        bff, catalog, entitlement, playback ✅,            Phase 1
-                 workflow, mcp-server (TypeScript), ai (Python)     Phase 2–4
+                 ai (Python) ✅,                                    Phase 2
+                 workflow, mcp-server (TypeScript)                  Phase 3–4
 lambdas/         on-upload, event-router                            Phase 4
 packages/
   config/        tsconfig, ESLint, Prettier, Jest presets; zod env loader
@@ -223,8 +245,8 @@ staged files are formatted by lint-staged on commit.
 | ----- | ----------------------------------------------------------------------- | ------- |
 | 0     | Monorepo, shared packages, contracts, local infra, CI                   | ✅ done |
 | 1     | Catalog, entitlement, playback services; BFF; Keycloak auth; viewer app | ✅ done |
-| 2     | AI service: embeddings, pgvector hybrid search, semantic search         | next    |
-| 3     | LangGraph agents, RAG copilot, guardrails, MCP server                   |         |
+| 2     | AI service: embeddings, pgvector hybrid search, semantic search         | ✅ done |
+| 3     | LangGraph agents, RAG copilot, guardrails, MCP server                   | next    |
 | 4     | Camunda workflow, event-driven ingestion, telemetry, ops dashboard      |         |
 | 5     | OpenTelemetry end-to-end, Grafana stack, LLM evals in CI                |         |
 | 6     | AWS CDK deployment, blue-green and canary                               |         |

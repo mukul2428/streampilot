@@ -3,7 +3,7 @@ import { deviceName, isDeviceId, newDeviceId } from './device';
 import { deviceIdFor } from './device-server';
 import { problemFrom } from './errors';
 import { keycloakLogoutUrl, needsRefresh, refreshTokens, tokensFrom } from './tokens';
-import { formatDuration, safeCallbackUrl } from './utils';
+import { formatDuration, parseSearchParams, safeCallbackUrl } from './utils';
 
 jest.mock('next/headers', () => ({ cookies: jest.fn() }));
 
@@ -152,6 +152,17 @@ describe('utils', () => {
     expect(safeCallbackUrl('https://evil.example')).toBe('/');
     expect(safeCallbackUrl('/signin')).toBe('/');
     expect(safeCallbackUrl(undefined)).toBe('/');
+  });
+
+  it('reads the search query and mode', () => {
+    expect(parseSearchParams('  dark thriller ', undefined)).toEqual({
+      query: 'dark thriller',
+      mode: 'semantic',
+    });
+    expect(parseSearchParams('heist', 'keyword')).toEqual({ query: 'heist', mode: 'keyword' });
+    expect(parseSearchParams(['a', 'b'], 'other')).toEqual({ query: '', mode: 'semantic' });
+    expect(parseSearchParams('x'.repeat(300), 'keyword').query).toHaveLength(100);
+    expect(parseSearchParams('x'.repeat(300), undefined).query).toHaveLength(200);
   });
 
   it('formats durations', () => {

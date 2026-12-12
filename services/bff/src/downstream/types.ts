@@ -88,6 +88,17 @@ export interface PlaybackHeartbeat {
   heartbeatIntervalSec: number;
 }
 
+export type MatchSource = 'VECTOR' | 'KEYWORD';
+
+export interface AiSearchResult {
+  items: { titleId: string; score: number; matchedBy: MatchSource[]; why: string }[];
+  model: string;
+}
+
+export interface AiSimilarResult {
+  items: { titleId: string; score: number }[];
+}
+
 export interface PlaybackProgress {
   titleId: string;
   positionSec: number;

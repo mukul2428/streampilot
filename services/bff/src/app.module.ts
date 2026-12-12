@@ -63,6 +63,7 @@ export class AppModule {
       catalog: env.CATALOG_URL,
       entitlement: env.ENTITLEMENT_URL,
       playback: env.PLAYBACK_URL,
+      ai: env.AI_URL,
     });
     const redis = overrides.redis ?? createRedis(env.REDIS_URL);
     const verifier =

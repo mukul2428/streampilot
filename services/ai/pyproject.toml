@@ -4,16 +4,32 @@ version = "0.0.0"
 description = "StreamPilot AI service: RAG, semantic search and LangGraph agents (FastAPI)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "boto3>=1.44",
+    "fastapi>=0.168",
+    "fastembed>=0.9.1",
+    "httpx>=0.29",
+    "langfuse>=5.3",
+    "openai>=3.68",
+    "pgvector>=0.5.1",
+    "psycopg-pool>=3.3.4",
+    "psycopg[binary]>=3.3.10",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "pyjwt>=2.15",
+    "structlog>=26.1",
+    "uvicorn[standard]>=0.56",
 ]
 
 [dependency-groups]
 dev = [
+    "boto3-stubs[bedrock-runtime]>=1.44.23",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
+    "respx>=0.23.1",
     "ruff>=0.17.7",
+    "testcontainers[postgres]>=4.15",
 ]
 
 [tool.uv]
@@ -28,7 +44,7 @@ select = ["E", "W", "F", "I", "B", "UP", "N", "S", "SIM", "RUF", "ASYNC", "PT"]
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"] # assert is how pytest works
+"tests/**" = ["S101", "S105", "S106"] # asserts are how pytest works; test-only secrets
 
 [tool.mypy]
 python_version = "3.12"
@@ -44,3 +60,6 @@ warn_required_dynamic_aliases = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --strict-markers"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"

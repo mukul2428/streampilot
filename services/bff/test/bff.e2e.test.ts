@@ -248,6 +248,42 @@ function playbackHandler(call: Call): Reply {
   return { status: 404, body: { statusCode: 404, code: 'NOT_FOUND', message: call.path } };
 }
 
+/** Semantic search finds titles 3 and 777 (unpublished since embedding); similar to 1 is 2, 3. */
+function aiHandler(call: Call): Reply {
+  if (call.method === 'POST' && call.path === '/search/semantic') {
+    return {
+      body: {
+        items: [
+          {
+            titleId: titleId(3),
+            score: 0.032,
+            matchedBy: ['VECTOR', 'KEYWORD'],
+            why: 'Matches Drama',
+          },
+          { titleId: titleId(777), score: 0.016, matchedBy: ['VECTOR'], why: 'Gone' },
+          { titleId: titleId(5), score: 0.015, matchedBy: ['VECTOR'], why: 'Close in meaning' },
+        ],
+        model: 'fake:test',
+      },
+    };
+  }
+  if (
+    call.path === `/titles/${titleId(1)}/similar` ||
+    call.path === `/titles/${SERIES_ID}/similar`
+  ) {
+    return {
+      body: {
+        items: [
+          { titleId: titleId(2), score: 0.9 },
+          { titleId: titleId(3), score: 0.8 },
+        ],
+      },
+    };
+  }
+  if (/^\/titles\/[^/]+\/similar$/.test(call.path)) return { body: { items: [] } };
+  return { status: 404, body: { statusCode: 404, code: 'NOT_FOUND', message: call.path } };
+}
+
 // ---- the suite ----------------------------------------------------------------
 
 describe('BFF GraphQL', () => {
@@ -257,6 +293,7 @@ describe('BFF GraphQL', () => {
   let catalog: Stub;
   let entitlement: Stub;
   let playback: Stub;
+  let ai: Stub;
   let signingKey: CryptoKey;
   let token: string;
 
@@ -280,7 +317,8 @@ describe('BFF GraphQL', () => {
   };
 
   const resetCalls = () => {
-    for (const stub of [catalog, entitlement, playback]) stub.calls.length = 0;
+    for (const stub of [catalog, entitlement, playback, ai]) stub.calls.length = 0;
+    ai.handler = aiHandler;
   };
 
   beforeAll(async () => {
@@ -289,10 +327,11 @@ describe('BFF GraphQL', () => {
     // The client does not queue commands while offline, so wait for the connection.
     if (redis.status !== 'ready') await new Promise((resolve) => redis.once('ready', resolve));
 
-    [catalog, entitlement, playback] = await Promise.all([
+    [catalog, entitlement, playback, ai] = await Promise.all([
       startStub(catalogHandler),
       startStub(entitlementHandler),
       startStub(playbackHandler),
+      startStub(aiHandler),
     ]);
 
     const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -316,6 +355,7 @@ describe('BFF GraphQL', () => {
       CATALOG_URL: catalog.url,
       ENTITLEMENT_URL: entitlement.url,
       PLAYBACK_URL: playback.url,
+      AI_URL: ai.url,
       INTERNAL_TOKEN_SECRET: SECRET,
       GRAPHQL_MAX_DEPTH: '6',
       GRAPHQL_MAX_COMPLEXITY: '3000',
@@ -327,7 +367,7 @@ describe('BFF GraphQL', () => {
 
   afterAll(async () => {
     await app.close();
-    await Promise.all([catalog.close(), entitlement.close(), playback.close()]);
+    await Promise.all([catalog.close(), entitlement.close(), playback.close(), ai.close()]);
     await redisContainer.stop();
   });
 
@@ -483,6 +523,75 @@ describe('BFF GraphQL', () => {
       // Search results are primed into the DataLoader: no second catalog lookup.
       expect(catalog.calls.filter((c) => c.path === '/titles')).toHaveLength(0);
       expect(entitlement.calls.filter((c) => c.path === '/check')).toHaveLength(1);
+    });
+
+    it('searches by meaning, hydrating titles in one batch and dropping unpublished ones', async () => {
+      const res = await gql(
+        '{ semanticSearch(query: "  a quiet drama  ", first: 3) { score matchedBy why title { slug entitlement { entitled } } } }',
+      ).expect(200);
+      expect(res.body.data.semanticSearch).toEqual([
+        {
+          score: 0.032,
+          matchedBy: ['VECTOR', 'KEYWORD'],
+          why: 'Matches Drama',
+          title: { slug: 'title-3', entitlement: { entitled: true } },
+        },
+        {
+          score: 0.015,
+          matchedBy: ['VECTOR'],
+          why: 'Close in meaning',
+          title: { slug: 'title-5', entitlement: { entitled: true } },
+        },
+      ]);
+      const call = ai.calls.find((c) => c.path === '/search/semantic');
+      expect(call?.body).toEqual({ query: 'a quiet drama', limit: 3 });
+      expect(call?.headers[INTERNAL_TOKEN_HEADER]).toBeTruthy();
+      expect(catalog.calls.filter((c) => c.path === '/titles')).toHaveLength(1);
+      expect(entitlement.calls.filter((c) => c.path === '/check')).toHaveLength(1);
+    });
+
+    it('falls back to keyword search when the AI service fails', async () => {
+      ai.handler = () => ({
+        status: 503,
+        body: { statusCode: 503, code: 'DEPENDENCY_UNAVAILABLE' },
+      });
+      const res = await gql(
+        '{ semanticSearch(query: "Title 2", first: 2) { matchedBy why title { slug } } }',
+      ).expect(200);
+      expect(res.body.errors).toBeUndefined();
+      expect(res.body.data.semanticSearch).toEqual([
+        {
+          matchedBy: ['KEYWORD'],
+          why: 'Matched by keyword (smart search is unavailable right now)',
+          title: { slug: 'title-2' },
+        },
+        {
+          matchedBy: ['KEYWORD'],
+          why: 'Matched by keyword (smart search is unavailable right now)',
+          title: { slug: 'title-20' },
+        },
+      ]);
+    });
+
+    it('lists similar titles, using the series for an episode, and caches the ids', async () => {
+      const query = '{ title(slug: "title-1") { similar(limit: 2) { slug } } }';
+      const res = await gql(query).expect(200);
+      expect(res.body.data.title.similar).toEqual([{ slug: 'title-2' }, { slug: 'title-3' }]);
+      await gql(query).expect(200);
+      expect(ai.calls.filter((c) => c.path.endsWith('/similar'))).toHaveLength(1);
+
+      const episode = await gql('{ title(slug: "a-series-s1e1") { similar { slug } } }').expect(
+        200,
+      );
+      expect(episode.body.data.title.similar).toEqual([{ slug: 'title-2' }, { slug: 'title-3' }]);
+      expect(ai.calls.at(-1)?.path).toBe(`/titles/${SERIES_ID}/similar`);
+    });
+
+    it('returns no similar titles when the AI service fails', async () => {
+      ai.handler = () => ({ status: 500, body: { statusCode: 500, code: 'INTERNAL' } });
+      const res = await gql('{ title(slug: "title-4") { similar { slug } } }').expect(200);
+      expect(res.body.errors).toBeUndefined();
+      expect(res.body.data.title.similar).toEqual([]);
     });
 
     it('rejects an empty search', async () => {

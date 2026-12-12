@@ -108,6 +108,7 @@ export interface TitleDetails extends TitleCard {
   seasons: number[];
   episodes: Episode[];
   series: { slug: string; name: string } | null;
+  similar: TitleCard[];
 }
 
 export const TITLE_PAGE: TypedDocumentNode<{ title: TitleDetails | null }, { slug: string }> = gql`
@@ -141,6 +142,9 @@ export const TITLE_PAGE: TypedDocumentNode<{ title: TitleDetails | null }, { slu
       series {
         slug
         name
+      }
+      similar(limit: 12) {
+        ...TitleCard
       }
     }
   }
@@ -184,6 +188,30 @@ export const SEARCH_PAGE: TypedDocumentNode<SearchPageData, { query: string }> =
       query
       totalCount
       items {
+        ...TitleCard
+      }
+    }
+  }
+  ${TITLE_CARD}
+`;
+
+export interface SearchHit {
+  score: number;
+  matchedBy: ('VECTOR' | 'KEYWORD')[];
+  why: string;
+  title: TitleCard;
+}
+
+export const SEMANTIC_SEARCH_PAGE: TypedDocumentNode<
+  { semanticSearch: SearchHit[] },
+  { query: string }
+> = gql`
+  query SemanticSearchPage($query: String!) {
+    semanticSearch(query: $query, first: 20) {
+      score
+      matchedBy
+      why
+      title {
         ...TitleCard
       }
     }

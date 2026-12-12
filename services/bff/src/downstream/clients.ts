@@ -2,6 +2,8 @@ import { Logger } from '@nestjs/common';
 import { INTERNAL_TOKEN_HEADER } from '@streampilot/auth';
 import { createHttpClient, type HttpClient, type HttpClientEvent } from '@streampilot/resilience';
 import {
+  type AiSearchResult,
+  type AiSimilarResult,
   type CatalogCollection,
   type CatalogSearchResult,
   type CatalogTitle,
@@ -18,13 +20,18 @@ import {
 const auth = (token: string) => ({ headers: { [INTERNAL_TOKEN_HEADER]: token } });
 const enc = encodeURIComponent;
 
-function clientFor(name: string, baseUrl: string, logger: Logger): HttpClient {
+function clientFor(
+  name: string,
+  baseUrl: string,
+  logger: Logger,
+  limits: { timeoutMs: number; retries: number } = { timeoutMs: 2_000, retries: 2 },
+): HttpClient {
   return createHttpClient({
     name,
     baseUrl,
     // The BFF answers users: fail fast and let the breaker protect a sick dependency.
-    timeoutMs: 2_000,
-    retry: { retries: 2, maxDelayMs: 500 },
+    timeoutMs: limits.timeoutMs,
+    retry: { retries: limits.retries, maxDelayMs: 500 },
     onEvent: (event: HttpClientEvent) => {
       if (event.type === 'breaker') {
         logger.warn({ client: event.client, state: event.state }, 'Circuit breaker changed state');
@@ -44,11 +51,15 @@ export class Downstream {
   private readonly catalog: HttpClient;
   private readonly entitlement: HttpClient;
   private readonly playback: HttpClient;
+  private readonly ai: HttpClient;
 
-  constructor(urls: { catalog: string; entitlement: string; playback: string }) {
+  constructor(urls: { catalog: string; entitlement: string; playback: string; ai: string }) {
     this.catalog = clientFor('catalog', urls.catalog, this.logger);
     this.entitlement = clientFor('entitlement', urls.entitlement, this.logger);
     this.playback = clientFor('playback', urls.playback, this.logger);
+    // A search may include a small-model call to explain the results: allow it more time,
+    // and retry once only (callers fall back to keyword search instead of waiting).
+    this.ai = clientFor('ai', urls.ai, this.logger, { timeoutMs: 5_000, retries: 1 });
   }
 
   // ---- catalog -------------------------------------------------------------
@@ -165,7 +176,19 @@ export class Downstream {
     });
   }
 
+  // ---- ai ------------------------------------------------------------------
+
+  /** A read despite being POST: safe to retry. */
+  semanticSearch(query: string, limit: number, token: string): Promise<AiSearchResult> {
+    return this.ai.post(`/search/semantic`, { query, limit }, { ...auth(token), idempotent: true });
+  }
+
+  similar(titleId: string, limit: number, token: string): Promise<AiSimilarResult> {
+    return this.ai.get(`/titles/${enc(titleId)}/similar`, { query: { limit }, ...auth(token) });
+  }
+
   shutdown(): void {
+    this.ai.shutdown();
     this.catalog.shutdown();
     this.entitlement.shutdown();
     this.playback.shutdown();

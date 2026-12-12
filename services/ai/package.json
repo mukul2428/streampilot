@@ -1,0 +1,9 @@
+{
+  "name": "@streampilot/ai",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AI service (Python, FastAPI): semantic search, similar titles, model-cost tracking. Managed with uv; this file only lets `turbo run dev` start it. Lint and tests run with uv (see README).",
+  "scripts": {
+    "dev": "uv run uvicorn app.main:app --reload --port 8000 --no-access-log"
+  }
+}

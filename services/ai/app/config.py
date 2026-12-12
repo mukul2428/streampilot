@@ -11,7 +11,8 @@ from pydantic import AnyHttpUrl, Field, PostgresDsn, RedisDsn, SecretStr, model_
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LlmProvider = Literal["bedrock", "openai", "anthropic", "fake"]
-EmbeddingProvider = Literal["bedrock", "openai", "fake"]
+# local = an open embedding model run on this machine (ONNX, no account, no cost); see ADR 0007.
+EmbeddingProvider = Literal["bedrock", "openai", "local", "fake"]
 
 
 class Settings(BaseSettings):
@@ -28,6 +29,7 @@ class Settings(BaseSettings):
 
     database_url: PostgresDsn
     redis_url: RedisDsn
+    db_pool_max: int = Field(default=10, ge=1, le=100)
 
     # Model ids come from the environment, never from code: they change per region and over time.
     llm_provider: LlmProvider = "fake"
@@ -43,7 +45,28 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
 
+    # Extra prices (USD per 1M tokens) for model ids not in app/llm/prices.py, as JSON:
+    # {"model-id": {"input": 0.25, "output": 1.25}}
+    model_prices_json: str | None = None
+
+    # Optional LLM tracing, off unless all three are set.
+    # Calls are logged to ai.llm_call either way.
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_host: AnyHttpUrl | None = None
+
+    # Service-to-service calls: the BFF calls this service, this service calls the catalog.
+    internal_token_secret: SecretStr = Field(min_length=32)
+    catalog_url: AnyHttpUrl
+
+    # Embed new and changed published titles when the service starts (handy locally).
+    embed_backfill_on_start: bool = False
+
     otel_exporter_otlp_endpoint: AnyHttpUrl | None = None
+
+    @property
+    def langfuse_enabled(self) -> bool:
+        return bool(self.langfuse_public_key and self.langfuse_secret_key and self.langfuse_host)
 
     @model_validator(mode="after")
     def check_provider_settings(self) -> Self:

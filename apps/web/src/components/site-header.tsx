@@ -32,8 +32,8 @@ export async function SiteHeader() {
             <input
               name="q"
               type="search"
-              placeholder="Search"
-              maxLength={100}
+              placeholder="Try “feel-good family movie”"
+              maxLength={200}
               className="h-9 w-40 rounded-md bg-zinc-900 pr-3 pl-8 text-sm ring-1 ring-zinc-800 outline-none placeholder:text-zinc-500 focus:ring-brand sm:w-64"
             />
           </label>

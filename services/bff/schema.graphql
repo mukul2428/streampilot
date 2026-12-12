@@ -44,6 +44,12 @@ type Image {
   width: Int!
 }
 
+"""How a search hit was found: by meaning (VECTOR) or by words (KEYWORD)"""
+enum MatchSource {
+  KEYWORD
+  VECTOR
+}
+
 type Mutation {
   """Keep the stream slot and save progress. SESSION_EXPIRED means stop."""
   playbackHeartbeat(input: PlaybackProgressInput!, sessionId: ID!): HeartbeatResult!
@@ -125,6 +131,11 @@ type Query {
   """Keyword search over movies and series"""
   search(first: Int! = 20, query: String!): SearchResult!
 
+  """
+  Search by meaning ("feel-good family movie"), with a reason per result. Falls back to keyword search when the AI service is unavailable.
+  """
+  semanticSearch(first: Int! = 20, query: String!): [SearchHit!]!
+
   """A title by slug; null if missing or unpublished"""
   title(slug: String!): Title
 }
@@ -141,6 +152,18 @@ input RegisterDeviceInput {
   deviceId: String!
   name: String!
   type: DeviceType!
+}
+
+"""A semantic search result"""
+type SearchHit {
+  matchedBy: [MatchSource!]!
+
+  """Ranking score; only the order is meaningful"""
+  score: Float!
+  title: Title!
+
+  """Short reason this title fits the search"""
+  why: String!
 }
 
 type SearchResult {
@@ -182,6 +205,11 @@ type Title {
 
   """The series of an episode"""
   series: Title
+
+  """
+  Titles like this one, by meaning (an episode gets its series' neighbours). Empty when the AI service is unavailable.
+  """
+  similar(limit: Int! = 10): [Title!]!
   slug: String!
   synopsis(length: SynopsisLength! = FULL): String!
   type: TitleType!

@@ -4,6 +4,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { EntitlementBadge } from '@/components/entitlement-badge';
+import { Rail } from '@/components/rail';
+import { TitleCard } from '@/components/title-card';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { fetchPage } from '@/lib/apollo/server';
@@ -137,6 +139,14 @@ export default async function TitlePage(props: PageProps<'/title/[slug]'>) {
             </ol>
           </section>
         ))}
+
+      {title.similar.length > 0 && (
+        <Rail title="More like this">
+          {title.similar.map((similar) => (
+            <TitleCard key={similar.id} title={similar} />
+          ))}
+        </Rail>
+      )}
     </article>
   );
 }

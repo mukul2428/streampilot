@@ -1,4 +1,4 @@
-import { HttpStatus, Inject } from '@nestjs/common';
+import { HttpStatus, Inject, Logger } from '@nestjs/common';
 import { Args, Context, Int, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql';
 import { DomainError } from '@streampilot/nest-kit';
 import { HttpError } from '@streampilot/resilience';
@@ -8,10 +8,13 @@ import { BFF_ENV, type BffEnv } from '../env';
 import { RESPONSE_CACHE } from '../tokens';
 import { toTitle, type RequestContext } from './context';
 import {
+  asEnum,
   DeviceType,
   Entitlement,
   Image,
+  MatchSource,
   Rail,
+  SearchHit,
   SearchResult,
   SynopsisLength,
   Title,
@@ -31,11 +34,29 @@ function decodeOffset(cursor: string | undefined): number {
   return Number(match[1]) + 1;
 }
 
-function clampFirst(first: number, max: number): number {
+function clampFirst(first: number, max: number, name = 'first'): number {
   if (first < 1)
-    throw new DomainError('BAD_REQUEST', '`first` must be at least 1', HttpStatus.BAD_REQUEST);
+    throw new DomainError('BAD_REQUEST', `\`${name}\` must be at least 1`, HttpStatus.BAD_REQUEST);
   return Math.min(first, max);
 }
+
+function searchTerm(query: string, maxLength: number): string {
+  const term = query.trim();
+  if (term.length === 0 || term.length > maxLength) {
+    throw new DomainError(
+      'BAD_REQUEST',
+      `Search query must be 1-${maxLength} characters`,
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+  return term;
+}
+
+/** The AI service returns at most 20 results per search or similar-titles call. */
+const MAX_AI_RESULTS = 20;
+/** The catalog's keyword search accepts queries up to 100 characters. */
+const MAX_KEYWORD_QUERY = 100;
+const KEYWORD_FALLBACK_WHY = 'Matched by keyword (smart search is unavailable right now)';
 
 /** Rails on a typical home page, for the query cost estimate. */
 const HOME_RAILS_ESTIMATE = 10;
@@ -112,6 +133,8 @@ export class HomeResolver {
 
 @Resolver(() => Title)
 export class TitleResolver {
+  private readonly logger = new Logger(TitleResolver.name);
+
   constructor(
     @Inject(RESPONSE_CACHE) private readonly cache: ResponseCache,
     @Inject(BFF_ENV) private readonly env: BffEnv,
@@ -145,14 +168,7 @@ export class TitleResolver {
     @Args('first', { type: () => Int, defaultValue: 20 }) first: number,
     @Context() ctx: RequestContext,
   ): Promise<SearchResult> {
-    const term = query.trim();
-    if (term.length === 0 || term.length > 100) {
-      throw new DomainError(
-        'BAD_REQUEST',
-        'Search query must be 1-100 characters',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+    const term = searchTerm(query, MAX_KEYWORD_QUERY);
     const result = await ctx.downstream.search(
       term,
       clampFirst(first, 50),
@@ -161,6 +177,98 @@ export class TitleResolver {
     const items = result.items.map(toTitle);
     for (const item of items) ctx.loaders.title.prime(item.id, item);
     return { query: term, totalCount: result.total, items };
+  }
+
+  @Query(() => [SearchHit], {
+    description:
+      'Search by meaning ("feel-good family movie"), with a reason per result. ' +
+      'Falls back to keyword search when the AI service is unavailable.',
+    complexity: ({ args, childComplexity }) =>
+      Math.min(Number(args.first ?? 20), MAX_AI_RESULTS) * childComplexity,
+  })
+  async semanticSearch(
+    @Args('query') query: string,
+    @Args('first', { type: () => Int, defaultValue: 20 }) first: number,
+    @Context() ctx: RequestContext,
+  ): Promise<SearchHit[]> {
+    const term = searchTerm(query, 200);
+    const limit = clampFirst(first, MAX_AI_RESULTS);
+    const token = await ctx.internalToken();
+
+    let hits: { titleId: string; score: number; matchedBy: MatchSource[]; why: string }[];
+    try {
+      const result = await ctx.downstream.semanticSearch(term, limit, token);
+      hits = result.items.map((hit) => ({
+        titleId: hit.titleId,
+        score: hit.score,
+        why: hit.why,
+        matchedBy: hit.matchedBy.map((source) => asEnum(MatchSource, source, 'MatchSource')),
+      }));
+    } catch (error) {
+      this.logger.warn({ err: error }, 'Semantic search failed; falling back to keyword search');
+      return this.keywordHits(term.slice(0, MAX_KEYWORD_QUERY), limit, ctx);
+    }
+
+    // The AI service knows ids only; titles come from the catalog in one batched call.
+    // A title unpublished since it was embedded comes back null and is dropped.
+    const titles = await ctx.loaders.title.loadMany(hits.map((hit) => hit.titleId));
+    return hits.flatMap((hit, index) => {
+      const title = titles[index];
+      return title instanceof Title ? [{ ...hit, title }] : [];
+    });
+  }
+
+  private async keywordHits(
+    term: string,
+    limit: number,
+    ctx: RequestContext,
+  ): Promise<SearchHit[]> {
+    const result = await ctx.downstream.search(term, limit, await ctx.internalToken());
+    return result.items.map((item, index) => {
+      const title = toTitle(item);
+      ctx.loaders.title.prime(title.id, title);
+      return {
+        title,
+        score: 1 / (60 + index + 1), // same scale as the AI service's fusion scores
+        matchedBy: [MatchSource.KEYWORD],
+        why: KEYWORD_FALLBACK_WHY,
+      };
+    });
+  }
+
+  @ResolveField(() => [Title], {
+    description:
+      "Titles like this one, by meaning (an episode gets its series' neighbours). " +
+      'Empty when the AI service is unavailable.',
+    complexity: ({ args, childComplexity }) =>
+      Math.min(Number(args.limit ?? 10), MAX_AI_RESULTS) * childComplexity,
+  })
+  async similar(
+    @Parent() title: Title,
+    @Args('limit', { type: () => Int, defaultValue: 10 }) limit: number,
+    @Context() ctx: RequestContext,
+  ): Promise<Title[]> {
+    const sourceId = title.type === TitleType.EPISODE && title.parentId ? title.parentId : title.id;
+    const count = clampFirst(limit, MAX_AI_RESULTS, 'limit');
+    try {
+      // Neighbours are the same for every user: cache the ids, not user-specific data.
+      const ids = await this.cache.getOrLoad(
+        cacheKeys.similar(sourceId, count),
+        this.env.CACHE_TITLE_TTL_SEC,
+        async () => {
+          const result = await ctx.downstream.similar(sourceId, count, await ctx.internalToken());
+          return result.items.map((item) => item.titleId);
+        },
+        // Not embedded yet (empty): ask again next time instead of caching "nothing similar".
+        (value) => value.length > 0,
+      );
+      const titles = await ctx.loaders.title.loadMany(ids);
+      return titles.filter((item): item is Title => item instanceof Title);
+    } catch (error) {
+      // A missing "More like this" rail must not break the title page.
+      this.logger.warn({ err: error, titleId: sourceId }, 'Similar titles unavailable');
+      return [];
+    }
   }
 
   @ResolveField(() => String)
