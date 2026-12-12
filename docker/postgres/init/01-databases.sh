@@ -23,7 +23,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname ai <<-SQL
   CREATE SCHEMA IF NOT EXISTS vectors AUTHORIZATION ai_svc;
 SQL
 
+# pg_trgm (fuzzy title search) is created by the catalog service's own migration, inside its schema.
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname catalog <<-SQL
-  CREATE EXTENSION IF NOT EXISTS pg_trgm; -- fuzzy keyword search on titles
   CREATE SCHEMA IF NOT EXISTS catalog AUTHORIZATION catalog_svc;
 SQL

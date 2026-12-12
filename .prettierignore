@@ -8,3 +8,8 @@ pnpm-lock.yaml
 **/generated/**
 services/ai
 *.bpmn
+# Generated files
+apps/*/next-env.d.ts
+services/bff/schema.graphql
+# The project spec is kept verbatim
+docs/StreamPilot-Project-Spec.md

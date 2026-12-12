@@ -1,0 +1,9 @@
+{
+  "extends": "@streampilot/config/tsconfig/nest.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node", "jest"]
+  },
+  "include": ["src"]
+}

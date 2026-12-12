@@ -4,29 +4,53 @@ An OTT (Netflix-style) streaming platform: a Node.js/TypeScript GraphQL BFF and 
 plus a Python LangGraph multi-agent content-ops copilot on Amazon Bedrock that enriches, moderates
 and searches content, with Camunda BPMN approval workflows and event-driven AWS services.
 
-> **Status: Phase 0 (foundation) done.** The monorepo, shared libraries, event contracts, local
-> infrastructure and CI are in place. Services and apps arrive from Phase 1 on. See [Roadmap](#roadmap).
+> **Status: Phase 1 (core OTT) done.** Sign in, browse device-aware home rails, open a title,
+> search, and play HLS video, with plan entitlement and concurrent-stream limits enforced by the
+> backend. See [Roadmap](#roadmap).
 
 ## Prerequisites
 
-| Tool        | Version                               | Install (macOS)                                    |
-| ----------- | ------------------------------------- | -------------------------------------------------- |
-| Node.js     | 20.11+ (24 recommended, see `.nvmrc`) | `brew install node`                                |
-| pnpm        | 12                                    | `brew install pnpm`                                |
-| Docker      | Desktop or Engine with Compose v2     | docker.com                                         |
-| uv (Python) | 0.13+                                 | `brew install uv` (installs Python 3.12 on demand) |
+| Tool        | Version                           | Install (macOS)                                    |
+| ----------- | --------------------------------- | -------------------------------------------------- |
+| Node.js     | 24.9+ (see `.nvmrc`)              | `brew install node`                                |
+| pnpm        | 12                                | `brew install pnpm`                                |
+| Docker      | Desktop or Engine with Compose v2 | docker.com                                         |
+| uv (Python) | 0.13+                             | `brew install uv` (installs Python 3.12 on demand) |
 
 ## Quick start
 
 ```bash
-pnpm install                 # Node dependencies + git hooks
-pnpm infra:up                # Postgres+pgvector, Redis, LocalStack, Keycloak, Kafka; waits until healthy
-pnpm build && pnpm test      # build and test every package
-
-cd services/ai && uv sync && uv run pytest   # Python service
+pnpm install     # Node dependencies + git hooks
+pnpm dev:up      # infra, env files, migrations, seed data, then every app in watch mode
 ```
 
-Stop with `pnpm infra:down`; wipe all data with `pnpm infra:reset`.
+Open http://localhost:3000 and sign in. `dev:up` is safe to re-run. Stop the apps with Ctrl+C,
+the infrastructure with `pnpm infra:down`; wipe all data with `pnpm infra:reset`.
+
+```bash
+pnpm build && pnpm test                       # build and test every package (tests need Docker)
+cd services/ai && uv sync && uv run pytest    # Python service
+```
+
+### Try it (Phase 1 acceptance)
+
+| User (password = username) | Plan    | Streams at once | Can watch                                 |
+| -------------------------- | ------- | --------------- | ----------------------------------------- |
+| `viewer`                   | BASIC   | 2               | everything published                      |
+| `editor`                   | PREMIUM | 4               | everything published                      |
+| `free`                     | FREE    | 1               | 8 promo titles (the first "Trending Now") |
+
+1. Sign in as `viewer`: the home page shows the WEB rails and, once you have watched
+   something, **Continue watching**.
+2. Open a title: the badge shows whether your plan includes it. Series list their episodes.
+3. Press **Play**. The first time, this browser registers itself as a device (max 5, see
+   **Devices**). Playback resumes where you stopped.
+4. Play in two more browser profiles (or a private window): the third stream is refused with
+   **Too many streams** and the devices already playing. Stop one, and play works again.
+5. Sign out and sign in as `free`: paid titles show **Upgrade to watch**, promo titles play,
+   and only one stream at a time is allowed.
+
+Playback uses public test streams (Mux, Shaka, Unified Streaming), so it needs internet access.
 
 ### Local infrastructure
 
@@ -35,24 +59,89 @@ Stop with `pnpm infra:down`; wipe all data with `pnpm infra:reset`.
 | Postgres 16 + pgvector | `localhost:5432`        | databases `catalog` (role `catalog_svc`) and `ai` (role `ai_svc`, schemas `ai`, `vectors`)                                                         |
 | Redis 7                | `localhost:6379`        | cache, rate limits, semantic cache                                                                                                                 |
 | LocalStack             | `http://localhost:4566` | buckets, queues + DLQs, topics, event bus + rules, DynamoDB table, Kinesis stream: see [bootstrap](docker/localstack/init/ready.d/01-bootstrap.sh) |
-| Keycloak               | `http://localhost:8080` | realm `streampilot`, users `viewer`/`editor`/`admin`: see [docker/keycloak](docker/keycloak/README.md)                                             |
+| Keycloak               | `http://localhost:8080` | realm `streampilot`, users `viewer`/`editor`/`admin`/`free`: see [docker/keycloak](docker/keycloak/README.md)                                      |
 | Kafka (KRaft)          | `localhost:9092`        | topics `playback.events`, `playback.events.dlq`                                                                                                    |
 
 LocalStack runs image 4.14, the last one that needs no auth token. To use a current release,
 see [ADR 0002](docs/adr/0002-localstack-image.md) and `docker/.env.example`.
 
+## Services (Phase 1)
+
+```
+browser ──► apps/web (Next.js) ──► services/bff (GraphQL) ──┬─► catalog      (Postgres, Prisma)
+            Auth.js + Keycloak       JWT check, DataLoader,  ├─► entitlement  (DynamoDB)
+                                     Redis cache, limits     └─► playback     (DynamoDB, S3) ─► catalog, entitlement
+```
+
+| App / service | Port | Does                                                                                         | Docs                                  |
+| ------------- | ---- | -------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `web`         | 3000 | Viewer app: home rails, title pages, search, HLS player (hls.js), devices, continue watching | —                                     |
+| `bff`         | 4000 | GraphQL for every screen: device-aware `home`, batched entitlement, query cost limits        | [schema](services/bff/schema.graphql) |
+| `catalog`     | 4001 | Titles, series and episodes, collections (rails), trigram search; editors create and publish | http://localhost:4001/docs            |
+| `entitlement` | 4002 | Plans, grants, devices (max 5), concurrent-stream slots                                      | http://localhost:4002/docs            |
+| `playback`    | 4003 | Playback sessions, manifest URLs, heartbeats, progress (resume, continue watching)           | http://localhost:4003/docs            |
+
+- **Auth.** The web app signs in with Authorization Code + PKCE and keeps tokens on the server
+  ([ADR 0006](docs/adr/0006-web-tokens-stay-on-the-server.md)). The BFF verifies the access
+  token against Keycloak's keys and calls services with a 60-second internal token
+  ([ADR 0004](docs/adr/0004-graphql-bff.md)). Editors and admins may change the catalog.
+- **Limits.** Starting playback claims a stream slot with a DynamoDB conditional write, so two
+  devices racing for the last stream cannot both win; a crashed player frees its slot within
+  90 seconds ([ADR 0005](docs/adr/0005-entitlement-stream-slots.md)).
+- **Errors.** Every error has a stable `code` (`NOT_ENTITLED`, `CONCURRENCY_LIMIT_REACHED`, …)
+  that passes from the service through GraphQL `extensions` to the UI.
+- **Seed data.** 180 movies, 12 series with 144 episodes, 10 collections (some only on mobile or
+  TV), all generated from a fixed random seed ([scripts/seed](scripts/seed)).
+
+```graphql
+# http://localhost:4000/graphql (send `Authorization: Bearer <token>`, see docker/keycloak)
+{
+  home(device: SMART_TV) {
+    name
+    items(first: 10) {
+      edges {
+        node {
+          name
+          poster(device: SMART_TV) {
+            url
+          }
+          entitlement {
+            entitled
+            reason
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+### Not in Phase 1 (by design)
+
+| Item                                                          | Where                             |
+| ------------------------------------------------------------- | --------------------------------- |
+| Playback telemetry is logged, not yet sent to Kafka / Kinesis | Phase 4                           |
+| Cache invalidation on `TitlePublished` (cache TTLs for now)   | Phase 4                           |
+| `similar` titles and semantic search                          | Phase 2                           |
+| Rate limiting                                                 | Phase 7                           |
+| TV-style UI (`/tv`)                                           | Phase 8                           |
+| Google SSO in Keycloak                                        | optional: needs OAuth credentials |
+
 ## Repository layout
 
 ```
-apps/            web (viewer), ops (dashboard)                      Phase 1, 3, 4
-services/        bff, catalog, entitlement, playback, workflow,     Phase 1–4
-                 mcp-server (TypeScript), ai (Python, FastAPI)      config + tests in place
+apps/            web (viewer) ✅, ops (dashboard)                   Phase 1, 3, 4
+services/        bff, catalog, entitlement, playback ✅,            Phase 1
+                 workflow, mcp-server (TypeScript), ai (Python)     Phase 2–4
 lambdas/         on-upload, event-router                            Phase 4
 packages/
   config/        tsconfig, ESLint, Prettier, Jest presets; zod env loader
   logger/        pino JSON logs with OTel trace ids and secret redaction
   resilience/    HTTP client: timeouts, retries with jittered backoff, circuit breaker
   contracts/     versioned event JSON Schemas → generated TS types + runtime validation
+  auth/          OIDC access-token check, internal service tokens, NestJS guards and roles
+  nest-kit/      NestJS app setup: health checks, error format, logging, OpenAPI docs
+scripts/seed/    deterministic demo catalog and users
 docker/          docker-compose, Postgres/LocalStack init, Keycloak realm
 docs/adr/        Architecture Decision Records
 ```
@@ -114,12 +203,16 @@ queue carries moderation jobs and needs an event that requests one. Every queue 
 
 ## Scripts
 
-| Command                                                       | Does                                   |
-| ------------------------------------------------------------- | -------------------------------------- |
-| `pnpm build` / `lint` / `typecheck` / `test`                  | Turborepo across all packages, cached  |
-| `pnpm format` / `format:check`                                | Prettier                               |
-| `pnpm generate` / `check:generated`                           | Regenerate event types / fail if stale |
-| `pnpm infra:up` / `infra:down` / `infra:reset` / `infra:logs` | Local infrastructure                   |
+| Command                                                       | Does                                                                     |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `pnpm build` / `lint` / `typecheck` / `test`                  | Turborepo across all packages, cached                                    |
+| `pnpm format` / `format:check`                                | Prettier                                                                 |
+| `pnpm dev:up`                                                 | Everything for local development                                         |
+| `pnpm generate` / `check:generated`                           | Regenerate event types, GraphQL schema and Prisma client / fail if stale |
+| `pnpm infra:up` / `infra:down` / `infra:reset` / `infra:logs` | Local infrastructure                                                     |
+
+Integration tests start real Postgres, LocalStack and Redis containers with Testcontainers, so
+`pnpm test` needs Docker running.
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org) (enforced by commitlint);
 staged files are formatted by lint-staged on commit.
@@ -129,8 +222,8 @@ staged files are formatted by lint-staged on commit.
 | Phase | Scope                                                                   | Status  |
 | ----- | ----------------------------------------------------------------------- | ------- |
 | 0     | Monorepo, shared packages, contracts, local infra, CI                   | ✅ done |
-| 1     | Catalog, entitlement, playback services; BFF; Keycloak auth; viewer app | next    |
-| 2     | AI service: embeddings, pgvector hybrid search, semantic search         |         |
+| 1     | Catalog, entitlement, playback services; BFF; Keycloak auth; viewer app | ✅ done |
+| 2     | AI service: embeddings, pgvector hybrid search, semantic search         | next    |
 | 3     | LangGraph agents, RAG copilot, guardrails, MCP server                   |         |
 | 4     | Camunda workflow, event-driven ingestion, telemetry, ops dashboard      |         |
 | 5     | OpenTelemetry end-to-end, Grafana stack, LLM evals in CI                |         |

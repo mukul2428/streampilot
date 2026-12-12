@@ -5,7 +5,7 @@
   "description": "OTT streaming platform with a GraphQL BFF and a GenAI content-ops copilot",
   "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": ">=20.11"
+    "node": ">=24.9"
   },
   "scripts": {
     "build": "turbo run build",
@@ -14,14 +14,14 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "generate": "turbo run generate",
-    "check:generated": "turbo run generate && git diff --exit-code -- '**/generated/**'",
+    "check:generated": "turbo run generate && git diff --exit-code -- '**/generated/**' services/bff/schema.graphql",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "infra:up": "./scripts/infra-up.sh",
     "infra:down": "docker compose -f docker/docker-compose.yml down",
     "infra:reset": "docker compose -f docker/docker-compose.yml down -v",
     "infra:logs": "docker compose -f docker/docker-compose.yml logs -f",
-    "dev:up": "pnpm infra:up",
+    "dev:up": "./scripts/dev-up.sh",
     "prepare": "husky"
   },
   "devDependencies": {

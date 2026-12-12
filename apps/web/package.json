@@ -1,0 +1,44 @@
+{
+  "name": "@streampilot/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Viewer app: home rails, title pages, search, HLS player, devices",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint .",
+    "test": "jest --coverage"
+  },
+  "dependencies": {
+    "@apollo/client": "^4.3.11",
+    "@apollo/client-integration-nextjs": "^0.14.5",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "graphql": "^16.15.0",
+    "hls.js": "^1.7.5",
+    "lucide-react": "^1.91.0",
+    "next": "^16.5.1",
+    "next-auth": "5.0.0-beta.32",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "rxjs": "^7.8.2",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@next/eslint-plugin-next": "^16.5.1",
+    "@streampilot/config": "workspace:*",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "jest": "^30.5.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3"
+  }
+}

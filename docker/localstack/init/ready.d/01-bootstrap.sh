@@ -81,6 +81,12 @@ aws dynamodb create-table --table-name streampilot-entitlements \
 aws dynamodb update-time-to-live --table-name streampilot-entitlements \
   --time-to-live-specification Enabled=true,AttributeName=ttl > /dev/null
 
+echo "[bootstrap] DynamoDB table for playback (watch progress: USER#<id> / PROGRESS#<titleId>)"
+aws dynamodb create-table --table-name streampilot-playback \
+  --billing-mode PAY_PER_REQUEST \
+  --attribute-definitions AttributeName=PK,AttributeType=S AttributeName=SK,AttributeType=S \
+  --key-schema AttributeName=PK,KeyType=HASH AttributeName=SK,KeyType=RANGE > /dev/null
+
 echo "[bootstrap] Kinesis stream (AWS counterpart of the Kafka telemetry topic)"
 aws kinesis create-stream --stream-name playback-events --shard-count 1
 

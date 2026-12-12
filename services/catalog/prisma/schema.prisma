@@ -1,0 +1,109 @@
+// Catalog service data model (spec section 6.1). The catalog owns these tables;
+// no other service reads them. Title embeddings live in the AI service's database.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TitleType {
+  MOVIE
+  SERIES
+  EPISODE
+}
+
+enum MaturityRating {
+  U
+  UA7
+  UA13
+  UA16
+  A
+}
+
+/// Lifecycle of a title through the content-approval workflow (Phase 4).
+enum TitleStatus {
+  DRAFT
+  ENRICHING
+  IN_REVIEW
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum DeviceType {
+  WEB
+  MOBILE
+  SMART_TV
+  STB
+}
+
+model Title {
+  id             String         @id @default(uuid()) @db.Uuid
+  slug           String         @unique
+  type           TitleType
+  /// Episode → its series.
+  parentId       String?        @db.Uuid
+  parent         Title?         @relation("SeriesEpisodes", fields: [parentId], references: [id], onDelete: Cascade)
+  episodes       Title[]        @relation("SeriesEpisodes")
+  seasonNumber   Int?
+  episodeNumber  Int?
+  name           String
+  synopsis       String
+  shortSynopsis  String
+  releaseYear    Int?
+  durationSec    Int?
+  maturityRating MaturityRating
+  languages      String[]
+  genres         String[]
+  moods          String[]
+  tags           String[]
+  /// [{ name, role }]
+  cast           Json           @default("[]")
+  posterUrl      String?
+  backdropUrl    String?
+  /// `sample:<name>` for public test streams, otherwise the S3 key of the HLS manifest.
+  mediaKey       String?
+  status         TitleStatus    @default(DRAFT)
+  /// AI suggestions with model, prompt version and confidence (Phase 3/4).
+  aiGenerated    Json?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  publishedAt    DateTime?
+
+  @@unique([parentId, seasonNumber, episodeNumber])
+  @@index([status, type, publishedAt(sort: Desc)])
+  @@index([genres], type: Gin)
+  /// Trigram index for fuzzy keyword search (pg_trgm).
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Title_name_trgm_idx")
+}
+
+/// A rail on the home page. Which rails a device gets is decided by deviceTargets.
+model Collection {
+  id            String       @id @default(uuid()) @db.Uuid
+  slug          String       @unique
+  name          String
+  sortOrder     Int
+  titleIds      String[]     @db.Uuid
+  deviceTargets DeviceType[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+/// Written by the playback telemetry consumer (Phase 4).
+model PlaybackDailyStats {
+  titleId        String   @db.Uuid
+  date           DateTime @db.Date
+  starts         Int      @default(0)
+  completes      Int      @default(0)
+  errors         Int      @default(0)
+  avgBitrateKbps Int      @default(0)
+  avgStartupMs   Int      @default(0)
+  rebufferRatio  Float    @default(0)
+
+  @@id([titleId, date])
+}

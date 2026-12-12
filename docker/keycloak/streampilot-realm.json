@@ -152,11 +152,12 @@
   ],
   "users": [
     {
+      "id": "11111111-1111-4111-8111-111111111111",
       "username": "viewer",
       "email": "viewer@streampilot.local",
-      "emailVerified": true,
       "firstName": "Viewer",
       "lastName": "Demo",
+      "emailVerified": true,
       "enabled": true,
       "credentials": [
         {
@@ -168,11 +169,29 @@
       "groups": ["/viewer"]
     },
     {
+      "id": "44444444-4444-4444-8444-444444444444",
+      "username": "free",
+      "email": "free@streampilot.local",
+      "firstName": "Free",
+      "lastName": "Demo",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "free",
+          "temporary": false
+        }
+      ],
+      "groups": ["/viewer"]
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
       "username": "editor",
       "email": "editor@streampilot.local",
-      "emailVerified": true,
       "firstName": "Editor",
       "lastName": "Demo",
+      "emailVerified": true,
       "enabled": true,
       "credentials": [
         {
@@ -184,11 +203,12 @@
       "groups": ["/viewer", "/editor"]
     },
     {
+      "id": "33333333-3333-4333-8333-333333333333",
       "username": "admin",
       "email": "admin@streampilot.local",
-      "emailVerified": true,
       "firstName": "Admin",
       "lastName": "Demo",
+      "emailVerified": true,
       "enabled": true,
       "credentials": [
         {

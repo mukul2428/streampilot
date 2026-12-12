@@ -1,0 +1,115 @@
+import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo';
+import { Global, Module, type DynamicModule, type OnApplicationShutdown } from '@nestjs/common';
+import { APP_GUARD, Reflector } from '@nestjs/core';
+import { GraphQLModule } from '@nestjs/graphql';
+import {
+  AccessTokenGuard,
+  createAccessTokenVerifier,
+  type AccessTokenVerifier,
+} from '@streampilot/auth';
+import { HealthModule, loggingModule } from '@streampilot/nest-kit';
+import { type Request } from 'express';
+import { type Redis } from 'ioredis';
+import { createRedis, ResponseCache } from './cache';
+import { Downstream } from './downstream/clients';
+import { BFF_ENV, type BffEnv } from './env';
+import { HomeResolver, TitleResolver } from './graphql/catalog.resolver';
+import { RequestContext } from './graphql/context';
+import { formatError } from './graphql/errors';
+import { complexityLimitPlugin, depthLimitRule } from './graphql/limits';
+import { PlaybackResolver, UserResolver } from './graphql/user.resolver';
+import { DOWNSTREAM, REDIS, RESPONSE_CACHE } from './tokens';
+
+/** Seams for tests: a local key set instead of Keycloak, a test Redis. */
+export interface BffOverrides {
+  verifier?: AccessTokenVerifier;
+  redis?: Redis;
+}
+
+class Lifecycle implements OnApplicationShutdown {
+  constructor(
+    private readonly downstream: Downstream,
+    private readonly redis: Redis,
+  ) {}
+
+  onApplicationShutdown(): void {
+    this.downstream.shutdown();
+    this.redis.disconnect();
+  }
+}
+
+@Global()
+@Module({})
+class CoreModule {
+  static forEnv(env: BffEnv, downstream: Downstream, redis: Redis): DynamicModule {
+    return {
+      module: CoreModule,
+      providers: [
+        { provide: BFF_ENV, useValue: env },
+        { provide: DOWNSTREAM, useValue: downstream },
+        { provide: REDIS, useValue: redis },
+        { provide: RESPONSE_CACHE, useValue: new ResponseCache(redis) },
+        { provide: Lifecycle, useValue: new Lifecycle(downstream, redis) },
+      ],
+      exports: [BFF_ENV, DOWNSTREAM, REDIS, RESPONSE_CACHE],
+    };
+  }
+}
+
+@Module({})
+export class AppModule {
+  static forEnv(env: BffEnv, overrides: BffOverrides = {}): DynamicModule {
+    const downstream = new Downstream({
+      catalog: env.CATALOG_URL,
+      entitlement: env.ENTITLEMENT_URL,
+      playback: env.PLAYBACK_URL,
+    });
+    const redis = overrides.redis ?? createRedis(env.REDIS_URL);
+    const verifier =
+      overrides.verifier ??
+      createAccessTokenVerifier({ issuer: env.OIDC_ISSUER_URL, audience: env.OIDC_AUDIENCE });
+    const isDev = env.NODE_ENV === 'development';
+
+    return {
+      module: AppModule,
+      imports: [
+        CoreModule.forEnv(env, downstream, redis),
+        loggingModule({ service: env.SERVICE_NAME, level: env.LOG_LEVEL, pretty: isDev }),
+        HealthModule.forChecks({
+          inject: [REDIS],
+          // Redis is a cache, so a Redis outage degrades latency but is not fatal; still worth reporting.
+          useFactory: (client: Redis) => [{ name: 'redis', check: () => client.ping() }],
+        }),
+        GraphQLModule.forRoot<ApolloDriverConfig>({
+          driver: ApolloDriver,
+          path: '/graphql',
+          // Built in memory; `pnpm generate` writes the committed schema.graphql.
+          autoSchemaFile: true,
+          sortSchema: true,
+          graphiql: isDev,
+          introspection: env.NODE_ENV !== 'production',
+          context: ({ req }: { req: Request }) =>
+            new RequestContext(req, { downstream, internalTokenSecret: env.INTERNAL_TOKEN_SECRET }),
+          validationRules: [depthLimitRule(env.GRAPHQL_MAX_DEPTH)],
+          plugins: [complexityLimitPlugin(env.GRAPHQL_MAX_COMPLEXITY)],
+          formatError,
+          // Nest would otherwise turn every HttpException into a generic code by status
+          // (BAD_REQUEST, ...) before formatError runs, hiding codes like INVALID_CURSOR.
+          autoTransformHttpErrors: false,
+        }),
+      ],
+      providers: [
+        HomeResolver,
+        TitleResolver,
+        UserResolver,
+        PlaybackResolver,
+        {
+          // Every operation needs a valid user access token; health checks are @Public().
+          provide: APP_GUARD,
+          inject: [Reflector],
+          useFactory: (reflector: Reflector) => new AccessTokenGuard(reflector, verifier),
+        },
+      ],
+    };
+  }
+}

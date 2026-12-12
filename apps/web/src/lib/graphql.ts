@@ -1,0 +1,312 @@
+import { gql, type TypedDocumentNode } from '@apollo/client';
+
+/*
+ * Every query and mutation the web app sends to the BFF, typed by hand next to
+ * the document (see services/bff/schema.graphql for the schema). The web app is a
+ * WEB device, so it asks for WEB-sized artwork and WEB rails.
+ */
+
+export type TitleType = 'MOVIE' | 'SERIES' | 'EPISODE';
+export type EntitlementReason =
+  'SUBSCRIPTION' | 'GRANT' | 'UPGRADE_REQUIRED' | 'DEVICE_NOT_REGISTERED';
+export type Plan = 'FREE' | 'BASIC' | 'PREMIUM';
+export type DeviceType = 'WEB' | 'MOBILE' | 'SMART_TV' | 'STB';
+export type PlaybackEventType = 'BUFFERING' | 'ERROR' | 'COMPLETE' | 'BITRATE_CHANGE';
+
+export interface Image {
+  url: string;
+  width: number;
+  height: number;
+}
+
+export interface Entitlement {
+  entitled: boolean;
+  reason: EntitlementReason;
+}
+
+export interface TitleCard {
+  id: string;
+  slug: string;
+  name: string;
+  type: TitleType;
+  releaseYear: number | null;
+  poster: Image | null;
+  entitlement: Entitlement;
+}
+
+const TITLE_CARD = gql`
+  fragment TitleCard on Title {
+    id
+    slug
+    name
+    type
+    releaseYear
+    poster(device: WEB) {
+      url
+      width
+      height
+    }
+    entitlement {
+      entitled
+      reason
+    }
+  }
+`;
+
+type NoVariables = Record<string, never>;
+
+// ---- pages ---------------------------------------------------------------------
+
+export interface HomePageData {
+  continueWatching: { positionSec: number; progress: number; title: TitleCard }[];
+  home: { id: string; slug: string; name: string; items: { edges: { node: TitleCard }[] } }[];
+}
+
+export const HOME_PAGE: TypedDocumentNode<HomePageData, NoVariables> = gql`
+  query HomePage {
+    continueWatching(first: 12) {
+      positionSec
+      progress
+      title {
+        ...TitleCard
+      }
+    }
+    home(device: WEB) {
+      id
+      slug
+      name
+      items(first: 20) {
+        edges {
+          node {
+            ...TitleCard
+          }
+        }
+      }
+    }
+  }
+  ${TITLE_CARD}
+`;
+
+export interface Episode {
+  id: string;
+  slug: string;
+  name: string;
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+  durationSec: number | null;
+  synopsis: string;
+}
+
+export interface TitleDetails extends TitleCard {
+  synopsis: string;
+  durationSec: number | null;
+  maturityRating: string;
+  genres: string[];
+  languages: string[];
+  cast: { name: string; role: string }[];
+  backdrop: Image | null;
+  seasons: number[];
+  episodes: Episode[];
+  series: { slug: string; name: string } | null;
+}
+
+export const TITLE_PAGE: TypedDocumentNode<{ title: TitleDetails | null }, { slug: string }> = gql`
+  query TitlePage($slug: String!) {
+    title(slug: $slug) {
+      ...TitleCard
+      synopsis
+      durationSec
+      maturityRating
+      genres
+      languages
+      cast {
+        name
+        role
+      }
+      backdrop(device: WEB) {
+        url
+        width
+        height
+      }
+      seasons
+      episodes {
+        id
+        slug
+        name
+        seasonNumber
+        episodeNumber
+        durationSec
+        synopsis(length: SHORT)
+      }
+      series {
+        slug
+        name
+      }
+    }
+  }
+  ${TITLE_CARD}
+`;
+
+export interface WatchTitle {
+  id: string;
+  slug: string;
+  name: string;
+  type: TitleType;
+  seasonNumber: number | null;
+  episodeNumber: number | null;
+  series: { slug: string; name: string } | null;
+}
+
+export const WATCH_PAGE: TypedDocumentNode<{ title: WatchTitle | null }, { slug: string }> = gql`
+  query WatchPage($slug: String!) {
+    title(slug: $slug) {
+      id
+      slug
+      name
+      type
+      seasonNumber
+      episodeNumber
+      series {
+        slug
+        name
+      }
+    }
+  }
+`;
+
+export interface SearchPageData {
+  search: { query: string; totalCount: number; items: TitleCard[] };
+}
+
+export const SEARCH_PAGE: TypedDocumentNode<SearchPageData, { query: string }> = gql`
+  query SearchPage($query: String!) {
+    search(query: $query, first: 40) {
+      query
+      totalCount
+      items {
+        ...TitleCard
+      }
+    }
+  }
+  ${TITLE_CARD}
+`;
+
+export interface DeviceInfo {
+  id: string;
+  type: DeviceType;
+  name: string;
+  registeredAt: string;
+  lastSeen: string;
+}
+
+export interface DevicesPageData {
+  me: { username: string; plan: Plan; maxStreams: number; maxDevices: number };
+  myDevices: DeviceInfo[];
+}
+
+export const DEVICES_PAGE: TypedDocumentNode<DevicesPageData, NoVariables> = gql`
+  query DevicesPage {
+    me {
+      username
+      plan
+      maxStreams
+      maxDevices
+    }
+    myDevices {
+      id
+      type
+      name
+      registeredAt
+      lastSeen
+    }
+  }
+`;
+
+// ---- playback and devices --------------------------------------------------------
+
+export interface PlaybackSessionInfo {
+  sessionId: string;
+  manifestUrl: string;
+  resumePositionSec: number;
+  heartbeatIntervalSec: number;
+}
+
+export const START_PLAYBACK: TypedDocumentNode<
+  { startPlayback: PlaybackSessionInfo },
+  { titleId: string; deviceId: string }
+> = gql`
+  mutation StartPlayback($titleId: ID!, $deviceId: ID!) {
+    startPlayback(titleId: $titleId, deviceId: $deviceId) {
+      sessionId
+      manifestUrl
+      resumePositionSec
+      heartbeatIntervalSec
+    }
+  }
+`;
+
+export interface PlaybackProgressInput {
+  titleId: string;
+  positionSec: number;
+  durationSec?: number;
+}
+
+export const PLAYBACK_HEARTBEAT: TypedDocumentNode<
+  { playbackHeartbeat: { expiresAt: string } },
+  { sessionId: string; input: PlaybackProgressInput }
+> = gql`
+  mutation PlaybackHeartbeat($sessionId: ID!, $input: PlaybackProgressInput!) {
+    playbackHeartbeat(sessionId: $sessionId, input: $input) {
+      expiresAt
+    }
+  }
+`;
+
+export interface PlaybackEventInput {
+  type: PlaybackEventType;
+  titleId: string;
+  positionSec?: number;
+  durationSec?: number;
+  bitrateKbps?: number;
+  bufferingMs?: number;
+  errorCode?: string;
+}
+
+export const REPORT_PLAYBACK_EVENT: TypedDocumentNode<
+  { reportPlaybackEvent: boolean },
+  { sessionId: string; input: PlaybackEventInput }
+> = gql`
+  mutation ReportPlaybackEvent($sessionId: ID!, $input: PlaybackEventInput!) {
+    reportPlaybackEvent(sessionId: $sessionId, input: $input)
+  }
+`;
+
+/** Also sent with navigator.sendBeacon when the tab closes, so it is exported as text too. */
+export const STOP_PLAYBACK_SOURCE = `
+  mutation StopPlayback($sessionId: ID!, $input: PlaybackProgressInput) {
+    stopPlayback(sessionId: $sessionId, input: $input)
+  }
+`;
+
+export const STOP_PLAYBACK: TypedDocumentNode<
+  { stopPlayback: boolean },
+  { sessionId: string; input?: PlaybackProgressInput }
+> = gql(STOP_PLAYBACK_SOURCE);
+
+export const REGISTER_DEVICE: TypedDocumentNode<
+  { registerDevice: { id: string } },
+  { input: { deviceId: string; type: DeviceType; name: string } }
+> = gql`
+  mutation RegisterDevice($input: RegisterDeviceInput!) {
+    registerDevice(input: $input) {
+      id
+    }
+  }
+`;
+
+export const REMOVE_DEVICE: TypedDocumentNode<{ removeDevice: boolean }, { deviceId: string }> =
+  gql`
+    mutation RemoveDevice($deviceId: ID!) {
+      removeDevice(deviceId: $deviceId)
+    }
+  `;

@@ -36,6 +36,11 @@ export default defineConfig(
         'error',
         { allowNumber: true, allowBoolean: true },
       ],
+      // NestJS declares modules as empty decorated classes (@Module({}) class AppModule {}).
+      '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
+      // DTOs are classes so Swagger and class-validator can read their decorators, but
+      // services return plain objects of that shape; that is the intended NestJS pattern.
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
       eqeqeq: ['error', 'always'],
       'no-console': 'warn',
     },
@@ -46,11 +51,17 @@ export default defineConfig(
       '@typescript-eslint/no-non-null-assertion': 'off',
       '@typescript-eslint/unbound-method': 'off',
       '@typescript-eslint/require-await': 'off',
+      // Supertest types response bodies and Nest's HTTP server as `any`.
+      '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
+      '@typescript-eslint/no-unsafe-return': 'off',
     },
   },
   {
     // CLI scripts report progress on the console.
-    files: ['**/scripts/**/*.ts'],
+    files: ['**/scripts/**/*.ts', '**/prisma/seed.ts'],
     rules: { 'no-console': 'off' },
   },
   prettier,
