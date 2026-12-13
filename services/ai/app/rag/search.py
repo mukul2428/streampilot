@@ -1,7 +1,13 @@
 """Hybrid semantic search and 'similar titles'.
 
-search(): embed the query, take the 20 nearest titles by vector and the 20 best full-text
-matches, merge them with Reciprocal Rank Fusion, and explain the top results.
+search() finds candidates three ways, 20 each:
+- TITLE: names that look like the query (trigram similarity, tolerant of typos),
+- VECTOR: nearest in meaning (embeddings),
+- KEYWORD: sharing words with the description (Postgres full text),
+then merges the three lists with Reciprocal Rank Fusion and explains the top results.
+
+One rule sits on top: a strong title match (an exact name, or one with a small typo) always
+comes first. Someone who types a title wants that title, however the other lists rank it.
 """
 
 from dataclasses import dataclass
@@ -12,12 +18,14 @@ from app.rag.fusion import MatchSource, reciprocal_rank_fusion
 from app.rag.store import StoredHit, VectorStore
 
 CANDIDATES_PER_METHOD = 20
+# Name similarity at or above this counts as "the user typed this title" (1.0 = exact).
+STRONG_TITLE_MATCH = 0.5
 
 
 @dataclass(frozen=True)
 class SearchHit:
     title_id: str
-    score: float  # RRF score: only the order is meaningful
+    score: float  # only the order is meaningful (strong title matches score above 1)
     matched_by: list[MatchSource]
     why: str
 
@@ -37,6 +45,7 @@ class SearchService:
     async def search(self, query: str, *, limit: int) -> list[SearchHit]:
         model = self._embedder.model_id
         vector = await self._embedder.query(query, agent="semantic_search")
+        by_title = await self._store.title_search(query, model=model, limit=CANDIDATES_PER_METHOD)
         by_vector = await self._store.vector_search(
             vector, model=model, limit=CANDIDATES_PER_METHOD
         )
@@ -44,18 +53,26 @@ class SearchService:
             query, model=model, limit=CANDIDATES_PER_METHOD
         )
 
-        metadata = {hit.title_id: hit.metadata for hit in [*by_vector, *by_keyword]}
+        metadata = {hit.title_id: hit.metadata for hit in [*by_title, *by_vector, *by_keyword]}
         fused = reciprocal_rank_fusion(
             {
+                "TITLE": [hit.title_id for hit in by_title],
                 "VECTOR": [hit.title_id for hit in by_vector],
                 "KEYWORD": [hit.title_id for hit in by_keyword],
             }
-        )[:limit]
+        )
+        # Strong title matches first, best match first; then everything else in RRF order.
+        # Their score is 1 + similarity so the scores still decrease down the list.
+        strong = {hit.title_id: hit.score for hit in by_title if hit.score >= STRONG_TITLE_MATCH}
+        for result in fused:
+            if result.id in strong:
+                result.score = 1 + strong[result.id]
+        ranked = sorted(fused, key=lambda result: result.score, reverse=True)[:limit]
 
         reasons = await self._explainer.explain(
-            query, [ExplainItem(f.id, metadata[f.id], f.sources) for f in fused]
+            query, [ExplainItem(r.id, metadata[r.id], r.sources) for r in ranked]
         )
-        return [SearchHit(f.id, f.score, f.sources, reasons[f.id]) for f in fused]
+        return [SearchHit(r.id, r.score, r.sources, reasons[r.id]) for r in ranked]
 
     async def similar(self, title_id: str, *, limit: int) -> list[SimilarHit]:
         """Nearest titles to one we have embedded; [] for a title we have not."""

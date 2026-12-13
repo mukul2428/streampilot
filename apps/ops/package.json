@@ -1,0 +1,39 @@
+{
+  "name": "@streampilot/ops",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Ops app for editors and admins: AI copilot chat (streaming, tool calls, citations, confirmations) and AI usage and cost",
+  "scripts": {
+    "dev": "next dev --port 3001",
+    "build": "next build",
+    "start": "next start --port 3001",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "next typegen && eslint .",
+    "test": "jest --coverage"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.91.0",
+    "next": "^16.5.1",
+    "next-auth": "5.0.0-beta.32",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@next/eslint-plugin-next": "^16.5.1",
+    "@streampilot/config": "workspace:*",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "jest": "^30.5.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3"
+  }
+}

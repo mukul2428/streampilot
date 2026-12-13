@@ -1,0 +1,10 @@
+{
+  "extends": "@streampilot/config/tsconfig/base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    "noEmit": true,
+    "types": ["node", "jest"]
+  },
+  "include": ["src", "test"]
+}

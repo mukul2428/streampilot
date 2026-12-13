@@ -1,0 +1,35 @@
+{
+  "name": "@streampilot/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MCP server: exposes catalog search, titles, semantic search, playback analytics and the editorial guidelines to MCP clients over stdio and Streamable HTTP",
+  "bin": {
+    "streampilot-mcp": "dist/stdio.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc-watch -p tsconfig.build.json --onSuccess \"node --env-file-if-exists=.env dist/main.js\"",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "stdio": "node --env-file-if-exists=.env dist/stdio.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "NODE_OPTIONS='--experimental-vm-modules --disable-warning=ExperimentalWarning' jest --coverage --runInBand"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@streampilot/auth": "workspace:*",
+    "@streampilot/config": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.17.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "tsc-watch": "^7.2.1",
+    "typescript": "~6.0.3"
+  }
+}

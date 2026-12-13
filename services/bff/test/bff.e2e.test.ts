@@ -34,6 +34,9 @@ interface Call {
 interface Reply {
   status?: number;
   body?: unknown;
+  /** Sent as is (e.g. a text/event-stream body) instead of JSON. */
+  text?: string;
+  contentType?: string;
 }
 type Handler = (call: Call) => Reply;
 
@@ -61,8 +64,11 @@ async function startStub(handler: Handler): Promise<Stub> {
       };
       stub.calls.push(call);
       const reply = stub.handler(call);
-      res.writeHead(reply.status ?? 200, { 'content-type': 'application/json' });
-      res.end(reply.body === undefined ? '' : JSON.stringify(reply.body));
+      res.writeHead(reply.status ?? 200, {
+        'content-type': reply.contentType ?? 'application/json',
+      });
+      if (reply.text !== undefined) res.end(reply.text);
+      else res.end(reply.body === undefined ? '' : JSON.stringify(reply.body));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -153,6 +159,46 @@ function catalogHandler(call: Call): Reply {
     const items = [...TITLES.values()].filter((t) => t.name.includes(call.query.get('q') ?? ''));
     const limit = Number(call.query.get('limit'));
     return { body: { items: items.slice(0, limit), total: items.length } };
+  }
+  if (call.path === '/analytics/top-errors') {
+    return {
+      body: {
+        days: Number(call.query.get('days')),
+        from: '2026-12-07',
+        to: '2026-12-13',
+        totalStarts: 1000,
+        totalErrors: 40,
+        items: [
+          {
+            code: 'MANIFEST_TIMEOUT',
+            count: 30,
+            previousCount: 5,
+            titles: [{ titleId: titleId(1), name: 'Title 1', count: 20 }],
+          },
+        ],
+      },
+    };
+  }
+  if (call.path === `/analytics/titles/${titleId(1)}`) {
+    const day = { starts: 100, completes: 60, errors: 2, avgBitrateKbps: 3000 };
+    return {
+      body: {
+        titleId: titleId(1),
+        name: 'Title 1',
+        days: 1,
+        from: '2026-12-13',
+        to: '2026-12-13',
+        totals: {
+          ...day,
+          completionRate: 0.6,
+          errorRate: 0.02,
+          avgStartupMs: 900,
+          rebufferRatio: 0.01,
+        },
+        daily: [{ ...day, date: '2026-12-13', avgStartupMs: 900, rebufferRatio: 0.01 }],
+        errorsByCode: [{ code: 'MANIFEST_TIMEOUT', count: 2 }],
+      },
+    };
   }
   if (call.path === `/titles/${SERIES_ID}/seasons`) return { body: [1] };
   if (call.path === `/titles/${SERIES_ID}/episodes`) return { body: [EPISODE] };
@@ -281,6 +327,128 @@ function aiHandler(call: Call): Reply {
     };
   }
   if (/^\/titles\/[^/]+\/similar$/.test(call.path)) return { body: { items: [] } };
+  return opsAiHandler(call);
+}
+
+const THREAD_ID = '22222222-2222-4222-8222-222222222222';
+const COPILOT_ANSWER = {
+  threadId: THREAD_ID,
+  agent: 'analytics',
+  answer: 'MANIFEST_TIMEOUT is the top error.',
+  blocked: false,
+  citations: [
+    { kind: 'title', id: titleId(1), label: 'Title 1' },
+    { kind: 'guideline', id: 'maturity-ratings#2', label: 'maturity-ratings: Rules' },
+  ],
+  toolCalls: [{ tool: 'get_top_errors', args: { days: 3 } }],
+  pendingActions: [],
+};
+const SSE_BODY = [
+  `event: thread\ndata: {"threadId": "${THREAD_ID}"}\n\n`,
+  'event: token\ndata: {"text": "MANIFEST"}\n\n',
+  'event: answer\ndata: {"text": "MANIFEST_TIMEOUT"}\n\n',
+  'event: done\ndata: {}\n\n',
+].join('');
+
+function opsAiHandler(call: Call): Reply {
+  const streaming = (call.body as { stream?: boolean } | undefined)?.stream === true;
+  if (call.path === '/copilot/chat' || call.path === `/copilot/threads/${THREAD_ID}/confirm`) {
+    if ((call.body as { message?: string }).message === 'busy') {
+      return { status: 409, body: { statusCode: 409, code: 'CONFIRMATION_PENDING', message: 'x' } };
+    }
+    return streaming
+      ? { text: SSE_BODY, contentType: 'text/event-stream' }
+      : { body: COPILOT_ANSWER };
+  }
+  if (call.path === '/usage') {
+    return {
+      body: {
+        days: Number(call.query.get('days')),
+        totalCostUsd: 0.01,
+        totalSavedUsd: 0.002,
+        cacheHitRate: 0.25,
+        rows: [
+          {
+            agent: 'copilot_analytics',
+            operation: 'chat',
+            provider: 'ollama',
+            model: 'qwen3:4b-instruct',
+            calls: 4,
+            cacheHits: 1,
+            inputTokens: 900,
+            outputTokens: 120,
+            costUsd: 0,
+            savedUsd: 0,
+            avgLatencyMs: 2100,
+          },
+        ],
+        guardrails: [{ stage: 'input', rule: 'ignore_instructions', action: 'blocked', events: 2 }],
+      },
+    };
+  }
+  if (call.path === '/copilot/threads') {
+    return {
+      body: { items: [{ id: THREAD_ID, title: 'Top errors', createdAt: 'c', updatedAt: 'u' }] },
+    };
+  }
+  if (call.path === `/copilot/threads/${THREAD_ID}/messages`) {
+    return {
+      body: {
+        items: [
+          {
+            id: 'm1',
+            role: 'user',
+            content: 'Top errors?',
+            toolCalls: [],
+            citations: [],
+            createdAt: 'c',
+          },
+        ],
+        pendingActions: [
+          { toolCallId: 'call-1', tool: 'update_title_tags', args: { add: ['heist'] } },
+        ],
+      },
+    };
+  }
+  if (call.path === `/enrich/${titleId(1)}`) {
+    return {
+      body: {
+        id: 'p1',
+        titleId: titleId(1),
+        proposal: {
+          synopsis: 'S',
+          shortSynopsis: 's',
+          genres: ['Drama'],
+          moods: ['tense'],
+          tags: ['heist', 'city'],
+          maturityRating: 'UA13',
+          ratingRule: 'rule',
+          note: 'note',
+        },
+        checks: { attempts: 1 },
+        citations: ['metadata-style#1'],
+      },
+    };
+  }
+  if (call.path === `/moderate/${titleId(1)}`) {
+    return {
+      body: {
+        id: 'mod1',
+        titleId: titleId(1),
+        verdict: 'REVIEW',
+        issues: [
+          {
+            source: 'rules',
+            rule: 'rating_check_2',
+            severity: 'REVIEW',
+            message: 'm',
+            citation: null,
+          },
+        ],
+        modelChecked: false,
+      },
+    };
+  }
   return { status: 404, body: { statusCode: 404, code: 'NOT_FOUND', message: call.path } };
 }
 
@@ -672,6 +840,142 @@ describe('BFF GraphQL', () => {
         { positionSec: 1500, progress: 0.25, title: { slug: 'title-1' } },
         { positionSec: 120, progress: 0.02, title: { slug: 'title-3' } },
       ]);
+    });
+  });
+
+  describe('ops (editors and admins)', () => {
+    let editorToken: string;
+    beforeAll(async () => {
+      editorToken = await signToken(signingKey, {
+        preferred_username: 'editor',
+        groups: ['/viewer', '/editor'],
+      });
+    });
+    const asEditor = (query: string, variables?: object) => gql(query, variables, editorToken);
+
+    it('is closed to viewers', async () => {
+      const res = await gql('{ aiUsage { totalCostUsd } }').expect(200);
+      expect(res.body.errors[0].extensions.code).toBe('FORBIDDEN');
+      expect(ai.calls).toHaveLength(0);
+    });
+
+    it('reports playback analytics from the catalog', async () => {
+      const res = await asEditor(`{
+        topPlaybackErrors(days: 7, first: 3) { totalErrors items { code count previousCount titles { name count } } }
+        titleAnalytics(titleId: "${titleId(1)}", days: 500) { name totals { errorRate } daily { date starts } }
+      }`).expect(200);
+      expect(res.body.errors).toBeUndefined();
+      expect(res.body.data.topPlaybackErrors.items[0]).toEqual({
+        code: 'MANIFEST_TIMEOUT',
+        count: 30,
+        previousCount: 5,
+        titles: [{ name: 'Title 1', count: 20 }],
+      });
+      expect(res.body.data.titleAnalytics.totals.errorRate).toBe(0.02);
+      const analyticsCall = catalog.calls.find((c) => c.path.startsWith('/analytics/titles/'));
+      expect(analyticsCall?.query.get('days')).toBe('90'); // clamped
+    });
+
+    it('reports AI usage, cache savings and guardrail events', async () => {
+      const res = await asEditor(
+        '{ aiUsage(days: 1) { cacheHitRate totalSavedUsd rows { agent cacheHits } guardrails { rule events } } }',
+      ).expect(200);
+      expect(res.body.data.aiUsage).toEqual({
+        cacheHitRate: 0.25,
+        totalSavedUsd: 0.002,
+        rows: [{ agent: 'copilot_analytics', cacheHits: 1 }],
+        guardrails: [{ rule: 'ignore_instructions', events: 2 }],
+      });
+    });
+
+    it('asks the copilot and maps citations and tool calls', async () => {
+      const res = await asEditor(
+        `mutation($input: AskCopilotInput!) { askCopilot(input: $input) {
+          threadId agent answer blocked citations { kind id } toolCalls { tool argsJson } pendingActions { tool }
+        } }`,
+        { input: { message: 'Top errors?' } },
+      ).expect(200);
+      expect(res.body.data.askCopilot).toMatchObject({
+        threadId: THREAD_ID,
+        agent: 'analytics',
+        citations: [
+          { kind: 'TITLE', id: titleId(1) },
+          { kind: 'GUIDELINE', id: 'maturity-ratings#2' },
+        ],
+        toolCalls: [{ tool: 'get_top_errors', argsJson: '{"days":3}' }],
+      });
+      expect(ai.calls[0]?.body).toEqual({ message: 'Top errors?', stream: false });
+      const principal = await createInternalTokenVerifier(SECRET)(
+        String(ai.calls[0]?.headers[INTERNAL_TOKEN_HEADER]),
+      );
+      expect(principal.roles).toContain('editor');
+    });
+
+    it('confirms actions and lists conversations', async () => {
+      const confirmed = await asEditor(
+        `mutation { confirmCopilotAction(threadId: "${THREAD_ID}", approved: true) { answer } }`,
+      ).expect(200);
+      expect(confirmed.body.data.confirmCopilotAction.answer).toContain('MANIFEST_TIMEOUT');
+      expect(ai.calls[0]?.body).toEqual({ approved: true, stream: false });
+
+      const threads = await asEditor(`{
+        copilotThreads { id title }
+        copilotThread(id: "${THREAD_ID}") { messages { role content } pendingActions { tool argsJson } }
+      }`).expect(200);
+      expect(threads.body.data.copilotThreads).toEqual([{ id: THREAD_ID, title: 'Top errors' }]);
+      expect(threads.body.data.copilotThread.pendingActions).toEqual([
+        { tool: 'update_title_tags', argsJson: '{"add":["heist"]}' },
+      ]);
+    });
+
+    it('enriches and moderates titles', async () => {
+      const res = await asEditor(`mutation {
+        enrichTitle(titleId: "${titleId(1)}") { tags maturityRating checksJson citations }
+        moderateTitle(titleId: "${titleId(1)}") { verdict modelChecked issues { rule severity } }
+      }`).expect(200);
+      expect(res.body.data.enrichTitle).toEqual({
+        tags: ['heist', 'city'],
+        maturityRating: 'UA13',
+        checksJson: '{"attempts":1}',
+        citations: ['metadata-style#1'],
+      });
+      expect(res.body.data.moderateTitle).toEqual({
+        verdict: 'REVIEW',
+        modelChecked: false,
+        issues: [{ rule: 'rating_check_2', severity: 'REVIEW' }],
+      });
+    });
+
+    describe('streaming (REST + SSE)', () => {
+      const post = (path: string, body: object, bearer = editorToken) =>
+        request(app.getHttpServer()).post(path).set('authorization', `Bearer ${bearer}`).send(body);
+
+      it('streams the AI service events through unchanged', async () => {
+        const res = await post('/copilot/stream', { message: 'Top errors?' }).expect(200);
+        expect(res.headers['content-type']).toContain('text/event-stream');
+        expect(res.text).toBe(SSE_BODY);
+        expect(ai.calls[0]?.body).toEqual({ message: 'Top errors?', stream: true });
+      });
+
+      it('streams the rest of a run after a confirmation', async () => {
+        const res = await post(`/copilot/threads/${THREAD_ID}/confirm`, { approved: false }).expect(
+          200,
+        );
+        expect(res.text).toBe(SSE_BODY);
+        expect(ai.calls[0]?.body).toEqual({ approved: false, stream: true });
+      });
+
+      it('checks role and input before calling the AI service', async () => {
+        await post('/copilot/stream', { message: 'hi' }, token).expect(403);
+        await post('/copilot/stream', { message: '' }).expect(400);
+        await post('/copilot/threads/not-a-uuid/confirm', { approved: true }).expect(400);
+        expect(ai.calls).toHaveLength(0);
+      });
+
+      it('passes an error from the AI service through as JSON', async () => {
+        const res = await post('/copilot/stream', { message: 'busy' }).expect(409);
+        expect(res.body.code).toBe('CONFIRMATION_PENDING');
+      });
     });
   });
 

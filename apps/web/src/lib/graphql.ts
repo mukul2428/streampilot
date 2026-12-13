@@ -197,7 +197,7 @@ export const SEARCH_PAGE: TypedDocumentNode<SearchPageData, { query: string }> =
 
 export interface SearchHit {
   score: number;
-  matchedBy: ('VECTOR' | 'KEYWORD')[];
+  matchedBy: ('TITLE' | 'VECTOR' | 'KEYWORD')[];
   why: string;
   title: TitleCard;
 }

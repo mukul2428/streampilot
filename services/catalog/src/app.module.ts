@@ -2,6 +2,7 @@ import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { createInternalTokenVerifier, InternalTokenGuard } from '@streampilot/auth';
 import { HealthModule, loggingModule } from '@streampilot/nest-kit';
+import { AnalyticsController, AnalyticsService } from './analytics';
 import { CollectionsController, CollectionsService } from './collections';
 import { CATALOG_ENV, type CatalogEnv } from './env';
 import { PrismaService } from './prisma.service';
@@ -40,10 +41,11 @@ export class AppModule {
           ],
         }),
       ],
-      controllers: [TitlesController, CollectionsController],
+      controllers: [TitlesController, CollectionsController, AnalyticsController],
       providers: [
         TitlesService,
         CollectionsService,
+        AnalyticsService,
         {
           // Every route requires the BFF-signed internal token unless marked @Public().
           provide: APP_GUARD,

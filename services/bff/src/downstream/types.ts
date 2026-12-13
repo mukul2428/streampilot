@@ -88,7 +88,7 @@ export interface PlaybackHeartbeat {
   heartbeatIntervalSec: number;
 }
 
-export type MatchSource = 'VECTOR' | 'KEYWORD';
+export type MatchSource = 'TITLE' | 'VECTOR' | 'KEYWORD';
 
 export interface AiSearchResult {
   items: { titleId: string; score: number; matchedBy: MatchSource[]; why: string }[];
@@ -105,4 +105,145 @@ export interface PlaybackProgress {
   durationSec?: number;
   completed: boolean;
   updatedAt: string;
+}
+
+// ---- Phase 3: analytics (catalog) and AI operations (ai service) ---------------
+
+export interface CatalogTitleAnalytics {
+  titleId: string;
+  name: string;
+  days: number;
+  from: string;
+  to: string;
+  totals: {
+    starts: number;
+    completes: number;
+    errors: number;
+    completionRate: number;
+    errorRate: number;
+    avgStartupMs: number;
+    rebufferRatio: number;
+  };
+  daily: {
+    date: string;
+    starts: number;
+    completes: number;
+    errors: number;
+    avgBitrateKbps: number;
+    avgStartupMs: number;
+    rebufferRatio: number;
+  }[];
+  errorsByCode: { code: string; count: number }[];
+}
+
+export interface CatalogTopErrors {
+  days: number;
+  from: string;
+  to: string;
+  totalStarts: number;
+  totalErrors: number;
+  items: {
+    code: string;
+    count: number;
+    previousCount: number;
+    titles: { titleId: string; name: string; count: number }[];
+  }[];
+}
+
+export interface AiUsage {
+  days: number;
+  totalCostUsd: number;
+  totalSavedUsd: number;
+  cacheHitRate: number;
+  rows: {
+    agent: string;
+    operation: string;
+    provider: string;
+    model: string;
+    calls: number;
+    inputTokens: number;
+    outputTokens: number;
+    costUsd: number;
+    cacheHits: number;
+    savedUsd: number;
+    avgLatencyMs: number;
+  }[];
+  guardrails: { stage: string; rule: string; action: string; events: number }[];
+}
+
+export interface AiCitation {
+  kind: 'title' | 'guideline';
+  id: string;
+  label: string;
+}
+
+export interface AiToolCall {
+  tool: string;
+  args: Record<string, unknown>;
+}
+
+export interface AiPendingAction {
+  toolCallId: string;
+  tool: string;
+  args: Record<string, unknown>;
+}
+
+export interface AiCopilotAnswer {
+  threadId: string;
+  agent: string | null;
+  answer: string | null;
+  blocked: boolean;
+  citations: AiCitation[];
+  toolCalls: AiToolCall[];
+  pendingActions: AiPendingAction[];
+}
+
+export interface AiThread {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiThreadMessages {
+  items: {
+    id: string;
+    role: 'user' | 'assistant';
+    content: string;
+    toolCalls: AiToolCall[];
+    citations: AiCitation[];
+    createdAt: string;
+  }[];
+  pendingActions: AiPendingAction[];
+}
+
+export interface AiEnrichResult {
+  id: string;
+  titleId: string;
+  proposal: {
+    synopsis: string;
+    shortSynopsis: string;
+    genres: string[];
+    moods: string[];
+    tags: string[];
+    maturityRating: string;
+    ratingRule: string;
+    note: string;
+  };
+  checks: Record<string, unknown>;
+  citations: string[];
+}
+
+export interface AiModerationResult {
+  id: string;
+  titleId: string;
+  verdict: 'PASS' | 'REVIEW' | 'BLOCK';
+  issues: {
+    source: 'rules' | 'model';
+    rule: string;
+    severity: 'REVIEW' | 'BLOCK';
+    message: string;
+    citation: string | null;
+  }[];
+  modelChecked: boolean;
 }

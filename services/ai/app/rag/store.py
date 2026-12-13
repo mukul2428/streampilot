@@ -118,6 +118,27 @@ class VectorStore:
             )
             return [StoredHit(row[0], float(row[1]), row[2]) for row in await cursor.fetchall()]
 
+    async def title_search(self, text: str, *, model: str, limit: int) -> list[StoredHit]:
+        """Titles whose name looks like the query (trigram similarity, 0..1, typo-tolerant).
+
+        `%` keeps names with similarity of at least 0.3 (pg_trgm's default) and uses the
+        trigram index; it is written `%%` because psycopg uses `%` for parameters.
+        """
+        async with self._pool.connection() as connection:
+            cursor = await connection.execute(
+                """
+                SELECT title_id::text, similarity(lower(metadata->>'name'), lower(%(q)s)) AS sim,
+                       metadata
+                FROM vectors.title_embedding
+                WHERE model = %(model)s AND chunk_id = %(chunk)s
+                  AND lower(metadata->>'name') %% lower(%(q)s)
+                ORDER BY sim DESC, title_id
+                LIMIT %(limit)s
+                """,
+                {"q": text, "model": model, "chunk": METADATA_CHUNK, "limit": limit},
+            )
+            return [StoredHit(row[0], float(row[1]), row[2]) for row in await cursor.fetchall()]
+
     async def similar(self, title_id: str, *, model: str, limit: int) -> list[StoredHit] | None:
         """Titles nearest to this one's stored vector; None if the title is not embedded."""
         async with self._pool.connection() as connection:

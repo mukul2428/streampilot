@@ -32,6 +32,8 @@ class ExplainItem:
 
 def heuristic_reason(query: str, item: ExplainItem) -> str:
     wanted = stems(query_words(query))
+    if "TITLE" in item.matched_by:
+        return "The title matches your search"
     facets = [
         *item.metadata.get("genres", []),
         *item.metadata.get("moods", []),
@@ -84,8 +86,8 @@ class Explainer:
             tier="small",
             agent="why_matched",
             prompt_version=PROMPT.id,
-            max_tokens=60 * len(items),
             json_output=True,
+            cache=True,  # the same search again within the TTL reuses the reasons
         )
         parsed = json.loads(reply.text)
         if not isinstance(parsed, dict):

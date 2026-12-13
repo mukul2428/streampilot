@@ -203,6 +203,11 @@ class Embedder:
     def model_id(self) -> str:
         return f"{self.model.provider}:{self.model.model}"
 
+    async def warm_up(self) -> None:
+        """Load the model now (a local model loads lazily, taking a few seconds), so the first
+        user search after a restart is not the one that waits. Not recorded as usage."""
+        await self.model.embed_query("warm up")
+
     async def documents(self, texts: list[str], *, agent: str) -> list[Vector]:
         started = time.perf_counter()
         result = await self.model.embed_documents(texts)

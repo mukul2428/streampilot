@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { signInternalToken, type Principal } from '@streampilot/auth';
 import { configureApp } from '@streampilot/nest-kit';
-import { buildCatalog } from '@streampilot/seed-data';
+import { buildCatalog, buildPlaybackAnalytics } from '@streampilot/seed-data';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { type CatalogEnv } from '../src/env';
@@ -291,6 +291,62 @@ describe('catalog service (Postgres via Testcontainers)', () => {
         .send({ name: 'x' })
         .expect(404);
       expect(response.body.code).toBe('TITLE_NOT_FOUND');
+    });
+  });
+  describe('analytics', () => {
+    const problemIds = buildPlaybackAnalytics(catalog.titles, {
+      endDate: new Date(),
+    }).problemTitleIds;
+
+    it('is for editors and admins only', async () => {
+      await asViewer('/analytics/top-errors').expect(403);
+      await asViewer(`/analytics/titles/${problemIds[0] ?? ''}`).expect(403);
+    });
+
+    it('ranks error codes and names the most affected titles', async () => {
+      const response = await asEditor('/analytics/top-errors?days=3&limit=3').expect(200);
+      const body = response.body as {
+        days: number;
+        totalStarts: number;
+        totalErrors: number;
+        items: {
+          code: string;
+          count: number;
+          previousCount: number;
+          titles: { titleId: string; name: string }[];
+        }[];
+      };
+      expect(body.days).toBe(3);
+      expect(body.items).toHaveLength(3);
+      expect(body.totalStarts).toBeGreaterThan(body.totalErrors);
+      const counts = body.items.map((item) => item.count);
+      expect([...counts].sort((a, b) => b - a)).toEqual(counts);
+      // The seeded spike: MANIFEST_TIMEOUT leads, driven by the problem titles.
+      const [first] = body.items;
+      expect(first?.code).toBe('MANIFEST_TIMEOUT');
+      expect(first?.count).toBeGreaterThan(first?.previousCount ?? 0);
+      expect(first?.titles.map((t) => t.titleId).sort()).toEqual([...problemIds].sort());
+      expect(first?.titles[0]?.name).toEqual(expect.any(String));
+    });
+
+    it('reports daily stats and totals for a title', async () => {
+      const id = problemIds[0] ?? '';
+      const response = await asEditor(`/analytics/titles/${id}?days=7`).expect(200);
+      expect(response.body.daily).toHaveLength(7);
+      expect(response.body.totals.starts).toBe(
+        response.body.daily.reduce((sum: number, day: { starts: number }) => sum + day.starts, 0),
+      );
+      expect(response.body.totals.errorRate).toBeGreaterThan(0);
+      expect(response.body.errorsByCode[0].code).toBe('MANIFEST_TIMEOUT');
+    });
+
+    it('validates the window and the title', async () => {
+      await asEditor('/analytics/top-errors?days=0').expect(400);
+      await asEditor('/analytics/top-errors?days=91').expect(400);
+      const missing = await asEditor(
+        '/analytics/titles/00000000-0000-4000-8000-000000000000',
+      ).expect(404);
+      expect(missing.body.code).toBe('TITLE_NOT_FOUND');
     });
   });
 });

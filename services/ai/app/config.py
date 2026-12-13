@@ -5,12 +5,14 @@ missing model id, missing API key) instead of failing on the first request.
 """
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import AnyHttpUrl, Field, PostgresDsn, RedisDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LlmProvider = Literal["bedrock", "openai", "anthropic", "fake"]
+# ollama = an open model served on this machine by Ollama (free, offline); see ADR 0008.
+LlmProvider = Literal["ollama", "bedrock", "openai", "anthropic", "fake"]
 # local = an open embedding model run on this machine (ONNX, no account, no cost); see ADR 0007.
 EmbeddingProvider = Literal["bedrock", "openai", "local", "fake"]
 
@@ -40,6 +42,11 @@ class Settings(BaseSettings):
     embedding_model: str | None = None
     embedding_dimensions: int = Field(default=1024, gt=0, le=4096)
 
+    ollama_base_url: AnyHttpUrl = AnyHttpUrl("http://localhost:11434")
+    # Bedrock Guardrails (content filters, denied topics) applied to every Bedrock call when set.
+    bedrock_guardrail_id: str | None = None
+    bedrock_guardrail_version: str = "DRAFT"
+
     aws_region: str = "us-east-1"
     aws_endpoint_url: AnyHttpUrl | None = None
     openai_api_key: SecretStr | None = None
@@ -61,6 +68,20 @@ class Settings(BaseSettings):
 
     # Embed new and changed published titles when the service starts (handy locally).
     embed_backfill_on_start: bool = False
+
+    # Semantic cache: answers to near-identical questions are reused for this long (0 = off).
+    semantic_cache_ttl_sec: int = Field(default=600, ge=0, le=86_400)
+    semantic_cache_threshold: float = Field(default=0.95, gt=0.5, le=1.0)
+
+    # Copilot limits.
+    copilot_max_tool_calls: int = Field(default=6, ge=1, le=20)
+    tool_timeout_sec: float = Field(default=15, gt=0, le=120)
+    max_input_chars: int = Field(default=2000, ge=100, le=20_000)
+    # Ask the small model whether a message is a prompt-injection attempt (after the rules).
+    guardrail_classifier: bool = True
+
+    # Editorial guidelines used by retrieval (moderation, metadata, copilot).
+    guidelines_dir: Path = Path(__file__).resolve().parents[3] / "docs" / "editorial-guidelines"
 
     otel_exporter_otlp_endpoint: AnyHttpUrl | None = None
 

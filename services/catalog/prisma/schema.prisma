@@ -94,7 +94,7 @@ model Collection {
   updatedAt     DateTime     @updatedAt
 }
 
-/// Written by the playback telemetry consumer (Phase 4).
+/// Written by the playback telemetry consumer (Phase 4); seeded with synthetic data until then.
 model PlaybackDailyStats {
   titleId        String   @db.Uuid
   date           DateTime @db.Date
@@ -106,4 +106,16 @@ model PlaybackDailyStats {
   rebufferRatio  Float    @default(0)
 
   @@id([titleId, date])
+  @@index([date])
+}
+
+/// Playback errors per title, day and error code (same source as PlaybackDailyStats).
+model PlaybackErrorDailyStats {
+  titleId   String   @db.Uuid
+  date      DateTime @db.Date
+  errorCode String
+  count     Int      @default(0)
+
+  @@id([titleId, date, errorCode])
+  @@index([date, errorCode])
 }

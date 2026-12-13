@@ -2,12 +2,20 @@ import { Logger } from '@nestjs/common';
 import { INTERNAL_TOKEN_HEADER } from '@streampilot/auth';
 import { createHttpClient, type HttpClient, type HttpClientEvent } from '@streampilot/resilience';
 import {
+  type AiCopilotAnswer,
+  type AiEnrichResult,
+  type AiModerationResult,
   type AiSearchResult,
+  type AiThread,
+  type AiThreadMessages,
+  type AiUsage,
   type AiSimilarResult,
   type CatalogCollection,
   type CatalogSearchResult,
   type CatalogTitle,
+  type CatalogTitleAnalytics,
   type CatalogTitlePage,
+  type CatalogTopErrors,
   type DeviceType,
   type EntitlementCheck,
   type EntitlementDevice,
@@ -52,6 +60,7 @@ export class Downstream {
   private readonly entitlement: HttpClient;
   private readonly playback: HttpClient;
   private readonly ai: HttpClient;
+  private readonly aiAgents: HttpClient;
 
   constructor(urls: { catalog: string; entitlement: string; playback: string; ai: string }) {
     this.catalog = clientFor('catalog', urls.catalog, this.logger);
@@ -60,6 +69,12 @@ export class Downstream {
     // A search may include a small-model call to explain the results: allow it more time,
     // and retry once only (callers fall back to keyword search instead of waiting).
     this.ai = clientFor('ai', urls.ai, this.logger, { timeoutMs: 5_000, retries: 1 });
+    // Agent runs (copilot, enrichment, moderation) make several model calls: a local model
+    // may need a minute. They are not idempotent, so never retried.
+    this.aiAgents = clientFor('ai-agents', urls.ai, this.logger, {
+      timeoutMs: 180_000,
+      retries: 0,
+    });
   }
 
   // ---- catalog -------------------------------------------------------------
@@ -92,6 +107,17 @@ export class Downstream {
 
   collections(device: DeviceType, token: string): Promise<CatalogCollection[]> {
     return this.catalog.get(`/collections`, { query: { device }, ...auth(token) });
+  }
+
+  titleAnalytics(titleId: string, days: number, token: string): Promise<CatalogTitleAnalytics> {
+    return this.catalog.get(`/analytics/titles/${enc(titleId)}`, {
+      query: { days },
+      ...auth(token),
+    });
+  }
+
+  topErrors(days: number, limit: number, token: string): Promise<CatalogTopErrors> {
+    return this.catalog.get(`/analytics/top-errors`, { query: { days, limit }, ...auth(token) });
   }
 
   // ---- entitlement ---------------------------------------------------------
@@ -187,7 +213,43 @@ export class Downstream {
     return this.ai.get(`/titles/${enc(titleId)}/similar`, { query: { limit }, ...auth(token) });
   }
 
+  aiUsage(days: number, token: string): Promise<AiUsage> {
+    return this.ai.get(`/usage`, { query: { days }, ...auth(token) });
+  }
+
+  askCopilot(
+    body: { message: string; threadId?: string },
+    token: string,
+  ): Promise<AiCopilotAnswer> {
+    return this.aiAgents.post(`/copilot/chat`, { ...body, stream: false }, auth(token));
+  }
+
+  confirmCopilot(threadId: string, approved: boolean, token: string): Promise<AiCopilotAnswer> {
+    return this.aiAgents.post(
+      `/copilot/threads/${enc(threadId)}/confirm`,
+      { approved, stream: false },
+      auth(token),
+    );
+  }
+
+  copilotThreads(token: string): Promise<{ items: AiThread[] }> {
+    return this.ai.get(`/copilot/threads`, auth(token));
+  }
+
+  copilotMessages(threadId: string, token: string): Promise<AiThreadMessages> {
+    return this.ai.get(`/copilot/threads/${enc(threadId)}/messages`, auth(token));
+  }
+
+  enrichTitle(titleId: string, token: string): Promise<AiEnrichResult> {
+    return this.aiAgents.post(`/enrich/${enc(titleId)}`, {}, auth(token));
+  }
+
+  moderateTitle(titleId: string, token: string): Promise<AiModerationResult> {
+    return this.aiAgents.post(`/moderate/${enc(titleId)}`, {}, auth(token));
+  }
+
   shutdown(): void {
+    this.aiAgents.shutdown();
     this.ai.shutdown();
     this.catalog.shutdown();
     this.entitlement.shutdown();

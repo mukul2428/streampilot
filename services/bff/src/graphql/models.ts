@@ -158,12 +158,14 @@ export class Rail {
 }
 
 export enum MatchSource {
+  TITLE = 'TITLE',
   VECTOR = 'VECTOR',
   KEYWORD = 'KEYWORD',
 }
 registerEnumType(MatchSource, {
   name: 'MatchSource',
-  description: 'How a search hit was found: by meaning (VECTOR) or by words (KEYWORD)',
+  description:
+    'How a search hit was found: by its name (TITLE), by meaning (VECTOR) or by words (KEYWORD)',
 });
 
 @ObjectType({ description: 'A semantic search result' })

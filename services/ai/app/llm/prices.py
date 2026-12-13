@@ -27,7 +27,7 @@ DEFAULT_PRICES: dict[str, ModelPrice] = {
 }
 
 # Runs on this machine: no per-token charge.
-FREE_PROVIDERS = {"local", "fake"}
+FREE_PROVIDERS = {"local", "ollama", "fake"}
 
 
 class PriceTable:

@@ -1,10 +1,11 @@
 /**
  * Seed the catalog with the shared synthetic dataset (@streampilot/seed-data):
- * ~200 movies and series plus episodes, and the home-page collections.
+ * ~200 movies and series plus episodes, the home-page collections, and 30 days of synthetic
+ * playback analytics.
  * Idempotent: rows are upserted by their stable ids, so re-running is safe.
  */
 import { PrismaPg } from '@prisma/adapter-pg';
-import { buildCatalog, type SeedTitle } from '@streampilot/seed-data';
+import { buildCatalog, buildPlaybackAnalytics, type SeedTitle } from '@streampilot/seed-data';
 import { PrismaClient, type Prisma } from '../src/generated/prisma/client';
 import { connectionSettings } from '../src/prisma.service';
 
@@ -51,9 +52,23 @@ async function main(): Promise<void> {
       ),
     );
 
+    // Synthetic playback analytics for the last 30 days, until the telemetry pipeline writes
+    // real numbers (Phase 4). Re-seeding replaces the window, so the data stays current.
+    const analytics = buildPlaybackAnalytics(titles, { endDate: new Date(), days: 30 });
+    const from = analytics.daily.reduce(
+      (min, row) => (row.date < min ? row.date : min),
+      new Date(),
+    );
+    await prisma.$transaction([
+      prisma.playbackDailyStats.deleteMany({ where: { date: { gte: from } } }),
+      prisma.playbackErrorDailyStats.deleteMany({ where: { date: { gte: from } } }),
+      prisma.playbackDailyStats.createMany({ data: analytics.daily }),
+      prisma.playbackErrorDailyStats.createMany({ data: analytics.errors }),
+    ]);
+
     const counts = await prisma.title.groupBy({ by: ['type'], _count: true });
     console.log(
-      `Seeded ${titles.length} titles (${counts.map((row) => `${row.type}: ${row._count}`).join(', ')}) and ${collections.length} collections`,
+      `Seeded ${titles.length} titles (${counts.map((row) => `${row.type}: ${row._count}`).join(', ')}), ${collections.length} collections and ${analytics.daily.length} daily playback rows`,
     );
   } finally {
     await prisma.$disconnect();

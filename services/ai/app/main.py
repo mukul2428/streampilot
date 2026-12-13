@@ -7,12 +7,13 @@ from contextlib import asynccontextmanager, suppress
 import structlog
 from fastapi import FastAPI
 
+from app.api.agent_routes import agents
 from app.api.routes import api, health
 from app.clients.catalog import CatalogUnavailableError
 from app.config import Settings, get_settings
 from app.errors import install_error_handlers
 from app.log_config import configure_logging
-from app.services import Services, build_services
+from app.services import USE_SETTINGS, Services, build_services
 
 log = structlog.get_logger(__name__)
 
@@ -35,38 +36,55 @@ async def backfill_when_catalog_is_up(services: Services) -> None:
     log.warning("startup_backfill_gave_up")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+async def startup_tasks(services: Services, *, backfill: bool) -> None:
+    """Runs in the background, so the service answers health checks meanwhile."""
+    try:
+        await services.embedder.warm_up()
+    except Exception:
+        log.exception("embedding_model_warm_up_failed")  # searches will load it instead
+    try:
+        await services.guidelines.sync()
+    except Exception:
+        log.exception("guidelines_sync_failed")  # retrieval returns nothing until it works
+    if backfill:
+        await backfill_when_catalog_is_up(services)
+
+
+def create_app(settings: Settings | None = None, *, models: object = USE_SETTINGS) -> FastAPI:
+    """`models` lets tests pass scripted chat models instead of the configured provider."""
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         config = settings or get_settings()
         configure_logging(config.service_name, config.log_level)
-        services = await build_services(config)
+        services = await build_services(config, models=models)
         app.state.services = services
-        task = (
-            asyncio.create_task(backfill_when_catalog_is_up(services))
-            if config.embed_backfill_on_start
-            else None
+        task = asyncio.create_task(startup_tasks(services, backfill=config.embed_backfill_on_start))
+        log.info(
+            "ai_service_started",
+            embedding_model=services.embedder.model_id,
+            llm_provider=config.llm_provider,
         )
-        log.info("ai_service_started", embedding_model=services.embedder.model_id)
         try:
             yield
         finally:
-            if task is not None:
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
             await services.close()
 
     app = FastAPI(
         title="StreamPilot AI service",
-        description="Semantic search, similar titles and model-cost tracking.",
-        version="0.2.0",
+        description="Semantic search, the ops copilot (LangGraph agents), metadata enrichment, "
+        "moderation, guardrails and model-cost tracking.",
+        version="0.3.0",
         lifespan=lifespan,
         docs_url="/docs",
     )
     install_error_handlers(app)
     app.include_router(health)
     app.include_router(api)
+    app.include_router(agents)
     return app
 
 

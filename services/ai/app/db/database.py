@@ -134,6 +134,31 @@ async def ensure_vector_table(pool: AsyncConnectionPool, dimensions: int) -> Non
             "CREATE INDEX IF NOT EXISTS title_embedding_tsv_idx "
             "ON vectors.title_embedding USING gin (content_tsv)"
         ),
+        # Title-name half: trigram similarity, tolerant of typos (pg_trgm, migration 0002).
+        sql.SQL(
+            "CREATE INDEX IF NOT EXISTS title_embedding_name_trgm_idx "
+            "ON vectors.title_embedding USING gin (lower(metadata->>'name') gin_trgm_ops)"
+        ),
+        # Editorial-guideline chunks, searched the same hybrid way (app/rag/guidelines.py).
+        sql.SQL(
+            """
+            CREATE TABLE IF NOT EXISTS vectors.guideline_chunk (
+                chunk_id     text PRIMARY KEY,
+                doc          text NOT NULL,
+                heading      text NOT NULL,
+                model        text NOT NULL,
+                content      text NOT NULL,
+                content_hash text NOT NULL,
+                embedding    vector({dimensions}) NOT NULL,
+                content_tsv  tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED,
+                updated_at   timestamptz NOT NULL DEFAULT now()
+            )
+            """
+        ).format(dimensions=sql.Literal(dimensions)),
+        sql.SQL(
+            "CREATE INDEX IF NOT EXISTS guideline_chunk_tsv_idx "
+            "ON vectors.guideline_chunk USING gin (content_tsv)"
+        ),
     ]
     async with pool.connection() as connection, connection.transaction():
         for statement in statements:
@@ -144,3 +169,15 @@ async def drop_vector_table(pool: AsyncConnectionPool) -> None:
     """Delete all stored embeddings (they are derived data: a backfill recreates them)."""
     async with pool.connection() as connection:
         await connection.execute("DROP TABLE IF EXISTS vectors.title_embedding")
+        await connection.execute("DROP TABLE IF EXISTS vectors.guideline_chunk")
+
+
+async def register_prompts(pool: AsyncConnectionPool, prompts: list[tuple[str, str, str]]) -> None:
+    """Store every (name, version, template) in ai.prompt_version. A published version never
+    changes: a changed prompt must get a new version, so an existing row is kept as is."""
+    async with pool.connection() as connection, connection.cursor() as cursor:
+        await cursor.executemany(
+            "INSERT INTO ai.prompt_version (name, version, template) VALUES (%s, %s, %s) "
+            "ON CONFLICT (name, version) DO NOTHING",
+            prompts,
+        )

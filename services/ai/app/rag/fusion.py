@@ -11,7 +11,8 @@ from typing import Literal
 
 RRF_K = 60
 
-MatchSource = Literal["VECTOR", "KEYWORD"]
+# TITLE: the name looks like the query; VECTOR: close in meaning; KEYWORD: shares words.
+MatchSource = Literal["TITLE", "VECTOR", "KEYWORD"]
 
 
 @dataclass

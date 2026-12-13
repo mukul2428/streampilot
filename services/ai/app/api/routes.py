@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.schemas import (
     BackfillResponse,
+    GuardrailCount,
     ReadyResponse,
     SearchHitDto,
     SemanticSearchRequest,
@@ -103,9 +104,19 @@ async def usage(
     principal: CurrentPrincipal,
     days: Annotated[int, Query(ge=1, le=90)] = 7,
 ) -> UsageResponse:
-    """Model calls, tokens and cost per feature and model (editors and admins)."""
+    """Model calls, tokens, cost, semantic-cache savings and guardrail triggers
+    (editors and admins)."""
     require_role(principal, "editor", "admin")
     rows = [UsageRow.model_validate(row) for row in await services.usage.summary(days)]
+    calls = sum(row.calls for row in rows)
     return UsageResponse(
-        days=days, total_cost_usd=round(sum(row.cost_usd for row in rows), 6), rows=rows
+        days=days,
+        total_cost_usd=round(sum(row.cost_usd for row in rows), 6),
+        total_saved_usd=round(sum(row.saved_usd for row in rows), 6),
+        cache_hit_rate=round(sum(row.cache_hits for row in rows) / calls, 4) if calls else 0.0,
+        rows=rows,
+        guardrails=[
+            GuardrailCount.model_validate(row)
+            for row in await services.usage.guardrail_counts(days)
+        ],
     )

@@ -11,12 +11,14 @@ import { HealthModule, loggingModule } from '@streampilot/nest-kit';
 import { type Request } from 'express';
 import { type Redis } from 'ioredis';
 import { createRedis, ResponseCache } from './cache';
+import { CopilotStreamController } from './copilot.stream';
 import { Downstream } from './downstream/clients';
 import { BFF_ENV, type BffEnv } from './env';
 import { HomeResolver, TitleResolver } from './graphql/catalog.resolver';
 import { RequestContext } from './graphql/context';
 import { formatError } from './graphql/errors';
 import { complexityLimitPlugin, depthLimitRule } from './graphql/limits';
+import { OpsResolver } from './graphql/ops.resolver';
 import { PlaybackResolver, UserResolver } from './graphql/user.resolver';
 import { DOWNSTREAM, REDIS, RESPONSE_CACHE } from './tokens';
 
@@ -99,11 +101,13 @@ export class AppModule {
           autoTransformHttpErrors: false,
         }),
       ],
+      controllers: [CopilotStreamController],
       providers: [
         HomeResolver,
         TitleResolver,
         UserResolver,
         PlaybackResolver,
+        OpsResolver,
         {
           // Every operation needs a valid user access token; health checks are @Public().
           provide: APP_GUARD,

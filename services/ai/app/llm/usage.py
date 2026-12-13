@@ -26,6 +26,7 @@ class ModelCall:
     prompt_version: str | None = None
     trace_id: str | None = None
     cache_hit: bool = False
+    saved_usd: float = 0.0  # for a cache hit: what the reused answer cost originally
     input_preview: str | None = None
     output_preview: str | None = None
 
@@ -69,8 +70,12 @@ class UsageRecorder:
         self._tracer = tracer
 
     async def record(self, call: ModelCall) -> float:
-        cost = self._prices.cost_usd(
-            call.provider, call.model, call.input_tokens, call.output_tokens
+        cost = (
+            0.0
+            if call.cache_hit
+            else self._prices.cost_usd(
+                call.provider, call.model, call.input_tokens, call.output_tokens
+            )
         )
         log.info(
             "model_call",
@@ -89,8 +94,8 @@ class UsageRecorder:
                     """
                     INSERT INTO ai.llm_call (trace_id, agent, operation, provider, model,
                         prompt_version, input_tokens, output_tokens, cost_usd, latency_ms,
-                        cache_hit)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        cache_hit, saved_usd)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (
                         call.trace_id,
@@ -104,6 +109,7 @@ class UsageRecorder:
                         cost,
                         call.latency_ms,
                         call.cache_hit,
+                        call.saved_usd,
                     ),
                 )
         except Exception as error:  # cost tracking must not fail the request
@@ -116,16 +122,18 @@ class UsageRecorder:
         return cost
 
     async def summary(self, since_days: int) -> list[dict[str, Any]]:
-        """Calls, tokens and cost per feature and model over the last `since_days` days."""
+        """Calls, tokens, cost and cache use per feature and model over the last days."""
         async with self._pool.connection() as connection:
             cursor = await connection.execute(
                 """
                 SELECT agent, operation, provider, model,
                        count(*) AS calls,
+                       count(*) FILTER (WHERE cache_hit) AS cache_hits,
                        sum(input_tokens) AS input_tokens,
                        sum(output_tokens) AS output_tokens,
                        sum(cost_usd) AS cost_usd,
-                       round(avg(latency_ms)) AS avg_latency_ms
+                       sum(saved_usd) AS saved_usd,
+                       round(avg(latency_ms) FILTER (WHERE NOT cache_hit)) AS avg_latency_ms
                 FROM ai.llm_call
                 WHERE created_at >= now() - make_interval(days => %s)
                 GROUP BY agent, operation, provider, model
@@ -141,10 +149,12 @@ class UsageRecorder:
                 "provider": provider,
                 "model": model,
                 "calls": int(calls),
+                "cacheHits": int(cache_hits),
                 "inputTokens": int(input_tokens),
                 "outputTokens": int(output_tokens),
                 "costUsd": float(cost_usd),
-                "avgLatencyMs": int(avg_latency_ms),
+                "savedUsd": float(saved_usd),
+                "avgLatencyMs": int(avg_latency_ms or 0),
             }
             for (
                 agent,
@@ -152,9 +162,30 @@ class UsageRecorder:
                 provider,
                 model,
                 calls,
+                cache_hits,
                 input_tokens,
                 output_tokens,
                 cost_usd,
+                saved_usd,
                 avg_latency_ms,
             ) in rows
+        ]
+
+    async def guardrail_counts(self, since_days: int) -> list[dict[str, Any]]:
+        """How often each guardrail rule fired, and what it did."""
+        async with self._pool.connection() as connection:
+            cursor = await connection.execute(
+                """
+                SELECT stage, rule, action, count(*) AS events
+                FROM ai.guardrail_event
+                WHERE created_at >= now() - make_interval(days => %s)
+                GROUP BY stage, rule, action
+                ORDER BY events DESC
+                """,
+                (since_days,),
+            )
+            rows = await cursor.fetchall()
+        return [
+            {"stage": stage, "rule": rule, "action": action, "events": int(events)}
+            for stage, rule, action, events in rows
         ]
