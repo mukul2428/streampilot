@@ -4,6 +4,18 @@
 After changing the file, re-import it with
 `docker compose -f docker/docker-compose.yml up -d --force-recreate keycloak`.
 
+The realm accepts plain HTTP (`sslRequired: none`): with `external`, Docker Desktop's port
+forwarding can make requests from the host look external, and Keycloak then answers
+"HTTPS required", which breaks sign-in and the BFF's token checks. A realm created before
+this setting keeps its old value; update it in place with:
+
+```bash
+docker compose -f docker/docker-compose.yml exec keycloak bash -c \
+  '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master \
+     --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" &&
+   /opt/keycloak/bin/kcadm.sh update realms/streampilot -s sslRequired=NONE'
+```
+
 | Item                        | Value                                                                         |
 | --------------------------- | ----------------------------------------------------------------------------- |
 | Admin console               | http://localhost:8080/admin (admin / admin)                                   |

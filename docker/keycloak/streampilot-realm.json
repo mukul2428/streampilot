@@ -2,7 +2,7 @@
   "realm": "streampilot",
   "displayName": "StreamPilot",
   "enabled": true,
-  "sslRequired": "external",
+  "sslRequired": "none",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
   "accessTokenLifespan": 300,
