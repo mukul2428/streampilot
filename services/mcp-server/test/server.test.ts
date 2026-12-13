@@ -4,13 +4,14 @@ import {
   fakeServices,
   GUIDELINES,
   IDS,
+  REVIEW,
   resultJson,
   resultText,
   VIEWER,
 } from './support';
 
 describe('MCP tools', () => {
-  it('lists the read-only tools, with analytics only for editors', async () => {
+  it('lists the read-only tools, with analytics and reviews only for editors', async () => {
     const { fetch } = fakeServices();
     const editor = await connect(EDITOR, fetch);
     const viewer = await connect(VIEWER, fetch);
@@ -20,6 +21,7 @@ describe('MCP tools', () => {
       'get_title',
       'get_title_analytics',
       'get_top_playback_errors',
+      'list_review_queue',
       'search_catalog',
       'semantic_search',
     ]);
@@ -27,6 +29,7 @@ describe('MCP tools', () => {
 
     const viewerTools = (await viewer.listTools()).tools.map((tool) => tool.name);
     expect(viewerTools).not.toContain('get_title_analytics');
+    expect(viewerTools).not.toContain('list_review_queue');
     expect(viewerTools).toHaveLength(3);
   });
 
@@ -139,6 +142,17 @@ describe('MCP tools', () => {
     expect(resultJson(perTitle)).toEqual({ path: `/analytics/titles/${IDS.heist}`, days: 14 });
     expect(resultJson(top)).toEqual({ path: '/analytics/top-errors', days: 3 });
     expect(services.calls[1]?.url.searchParams.get('limit')).toBe('5');
+  });
+
+  it('lists open reviews from the workflow service as the calling editor', async () => {
+    const services = fakeServices();
+    const client = await connect(EDITOR, services.fetch);
+
+    const result = await client.callTool({ name: 'list_review_queue', arguments: {} });
+
+    expect(resultJson(result)).toEqual({ items: [REVIEW] });
+    expect(services.calls[0]?.url.href).toBe('http://workflow.test/reviews');
+    expect(services.calls[0]?.principal.userId).toBe(EDITOR.userId);
   });
 
   it('turns a failing service into DEPENDENCY_UNAVAILABLE without leaking details', async () => {

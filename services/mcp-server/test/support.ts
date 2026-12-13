@@ -7,6 +7,7 @@ import { createMcpServer } from '../src/server';
 export const SECRET = 'test-internal-token-secret-0123456789abcdef';
 export const CATALOG_URL = 'http://catalog.test';
 export const AI_URL = 'http://ai.test';
+export const WORKFLOW_URL = 'http://workflow.test';
 
 export const EDITOR: Principal = { userId: 'u-editor', username: 'eddie', roles: ['editor'] };
 export const VIEWER: Principal = { userId: 'u-viewer', username: 'vera', roles: ['viewer'] };
@@ -49,6 +50,17 @@ export const GUIDELINES: GuidelineDoc[] = [
   { name: 'maturity-ratings', title: 'Maturity ratings', text: '# Maturity ratings\n\nRules.' },
   { name: 'metadata-style', title: 'Metadata style', text: '# Metadata style\n\nStyle.' },
 ];
+
+export const REVIEW = {
+  taskKey: '2251799813685300',
+  titleId: IDS.heist,
+  titleName: 'Orbit Heist',
+  createdAt: '2026-12-13T10:00:00.000Z',
+  revision: 0,
+  moderationResult: 'NEEDS_ATTENTION',
+  flagCount: 1,
+  highestSeverity: 'MEDIUM',
+};
 
 export interface RecordedCall {
   method: string;
@@ -131,6 +143,10 @@ function route(method: string, url: URL, principal: Principal): Response {
       return doc === undefined ? error(404, 'GUIDELINE_NOT_FOUND', 'No such document') : ok(doc);
     }
   }
+  if (url.origin === WORKFLOW_URL && path === '/reviews') {
+    if (!isEditor) return error(403, 'FORBIDDEN', 'Editors only');
+    return ok([REVIEW]);
+  }
   return error(404, 'NOT_FOUND', `No fake for ${method} ${url.href}`);
 }
 
@@ -138,6 +154,7 @@ export function makeApi(fetchImpl: typeof fetch): StreamPilotApi {
   return new StreamPilotApi({
     catalogUrl: CATALOG_URL,
     aiUrl: AI_URL,
+    workflowUrl: WORKFLOW_URL,
     internalTokenSecret: SECRET,
     timeoutMs: 2_000,
     fetch: fetchImpl,

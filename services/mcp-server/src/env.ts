@@ -7,6 +7,7 @@ export const stdioEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   CATALOG_URL: z.url(),
   AI_URL: z.url(),
+  WORKFLOW_URL: z.url(),
   INTERNAL_TOKEN_SECRET: z.string().min(32),
   /** Downstream calls that take longer than this fail as DEPENDENCY_UNAVAILABLE. */
   REQUEST_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(10_000),

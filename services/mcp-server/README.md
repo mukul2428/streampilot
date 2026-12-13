@@ -2,9 +2,10 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server. Any MCP client
 (a desktop assistant, an IDE agent, the MCP Inspector) can use it to search the
-catalog, read titles and editorial guidelines, and check playback analytics.
+catalog, read titles and editorial guidelines, check playback analytics and see the
+content review queue.
 
-It only reads, and it reads through the services' REST APIs, never a database. Every
+It only reads, and it reads through the services' REST APIs (catalog, AI, workflow), never a database. Every
 call carries an internal token for the caller, so the catalog and AI service apply
 their usual role checks.
 
@@ -17,9 +18,10 @@ their usual role checks.
 | `semantic_search`         | Search by meaning; each hit says why it matched                   | everyone |
 | `get_title_analytics`     | Daily starts, completions, watch time and errors for one title    | editors  |
 | `get_top_playback_errors` | Most frequent error codes vs the previous window, with top titles | editors  |
+| `list_review_queue`       | Titles waiting for an editor in content approval, oldest first    | editors  |
 
-Viewers are not shown the analytics tools at all. The catalog refuses those calls for
-viewers anyway. Every tool is marked `readOnlyHint`.
+Viewers are not shown the analytics and review tools at all. The catalog and workflow
+services refuse those calls for viewers anyway. Every tool is marked `readOnlyHint`.
 
 A failing call comes back as a tool result with `isError: true` and a message the
 model can act on, such as `TITLE_NOT_FOUND: No such title` or

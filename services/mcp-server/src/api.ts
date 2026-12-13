@@ -2,7 +2,7 @@ import { INTERNAL_TOKEN_HEADER, signInternalToken, type Principal } from '@strea
 
 /**
  * A small REST client for the services the MCP tools read from. The MCP server
- * never touches a database: every call goes through the catalog or AI service,
+ * never touches a database: every call goes through the catalog, AI or workflow service,
  * signed with an internal token for the calling user, so those services apply
  * their usual role checks (a viewer cannot read analytics, wherever they ask from).
  */
@@ -22,6 +22,7 @@ export class ApiError extends Error {
 export interface ApiOptions {
   catalogUrl: string;
   aiUrl: string;
+  workflowUrl: string;
   internalTokenSecret: string;
   timeoutMs: number;
   /** Injected in tests. */
@@ -69,10 +70,22 @@ export interface GuidelineDoc {
   text: string;
 }
 
+/** An open content review: a title the AI enriched and moderated, waiting for an editor. */
+export interface ReviewSummary {
+  taskKey: string;
+  titleId: string;
+  titleName: string;
+  createdAt: string;
+  revision: number;
+  moderationResult: string | null;
+  flagCount: number;
+  highestSeverity: string | null;
+}
+
 /** Analytics come back as the catalog sends them; the tools pass them through as JSON. */
 export type AnalyticsReport = Record<string, unknown>;
 
-type Service = 'catalog' | 'ai';
+type Service = 'catalog' | 'ai' | 'workflow';
 
 interface ErrorBody {
   code?: unknown;
@@ -130,6 +143,11 @@ export class StreamPilotApi {
     });
   }
 
+  /** Open reviews from the workflow service (Camunda user tasks), oldest first. */
+  reviewQueue(as: Principal): Promise<ReviewSummary[]> {
+    return this.request<ReviewSummary[]>('workflow', as, '/reviews');
+  }
+
   async guidelines(as: Principal): Promise<GuidelineDoc[]> {
     const response = await this.request<{ items: GuidelineDoc[] }>('ai', as, '/guidelines');
     return response.items;
@@ -145,7 +163,11 @@ export class StreamPilotApi {
     path: string,
     init: { method?: 'GET' | 'POST'; params?: Record<string, string>; body?: unknown } = {},
   ): Promise<T> {
-    const base = service === 'catalog' ? this.options.catalogUrl : this.options.aiUrl;
+    const base = {
+      catalog: this.options.catalogUrl,
+      ai: this.options.aiUrl,
+      workflow: this.options.workflowUrl,
+    }[service];
     const url = new URL(path, base);
     for (const [key, value] of Object.entries(init.params ?? {})) {
       url.searchParams.set(key, value);

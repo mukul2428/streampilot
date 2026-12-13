@@ -4,6 +4,7 @@ import { loadHttpEnv, loadStdioEnv } from '../src/env';
 const BASE = {
   CATALOG_URL: 'http://localhost:4001',
   AI_URL: 'http://localhost:8000',
+  WORKFLOW_URL: 'http://localhost:4004',
   INTERNAL_TOKEN_SECRET: 'x'.repeat(32),
 };
 

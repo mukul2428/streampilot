@@ -10,6 +10,7 @@ function main(): void {
   const api = new StreamPilotApi({
     catalogUrl: env.CATALOG_URL,
     aiUrl: env.AI_URL,
+    workflowUrl: env.WORKFLOW_URL,
     internalTokenSecret: env.INTERNAL_TOKEN_SECRET,
     timeoutMs: env.REQUEST_TIMEOUT_MS,
   });

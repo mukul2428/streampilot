@@ -15,7 +15,7 @@ const INSTRUCTIONS = [
   'Read-only access to the StreamPilot catalog, search and playback analytics.',
   'Use search_catalog for names and keywords; semantic_search for descriptions',
   '("cozy mystery set in a small town"). Title ids from either work with get_title.',
-  'Analytics tools are listed only for editors and admins.',
+  'Analytics and review-queue tools are listed only for editors and admins.',
   'Editorial guidelines are resources: streampilot://guidelines/{name}.',
 ].join(' ');
 
@@ -156,7 +156,7 @@ export function createMcpServer(api: StreamPilotApi, principal: Principal): McpS
       }),
   );
 
-  // Analytics are for editors and admins. The catalog enforces this too; hiding the
+  // Analytics and the review queue are for editors and admins. The catalog enforces this too; hiding the
   // tools just keeps a viewer's client from offering calls that would always fail.
   if (hasRole(principal, 'editor', 'admin')) {
     server.registerTool(
@@ -189,6 +189,19 @@ export function createMcpServer(api: StreamPilotApi, principal: Principal): McpS
         annotations: READ_ONLY,
       },
       ({ days, limit }) => safely(() => api.topPlaybackErrors(principal, days, limit)),
+    );
+
+    server.registerTool(
+      'list_review_queue',
+      {
+        title: 'Content review queue',
+        description:
+          'Titles waiting for an editor in the content-approval workflow, oldest first: ' +
+          'moderation result, number and highest severity of flags, and review round.',
+        inputSchema: z.object({}),
+        annotations: READ_ONLY,
+      },
+      () => safely(async () => ({ items: await api.reviewQueue(principal) })),
     );
   }
 
