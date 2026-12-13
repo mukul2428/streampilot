@@ -43,7 +43,11 @@ details open:
 `TitleUploaded` (message start) → set status ENRICHING → request enrichment → wait for
 `TitleEnriched` → request moderation → wait for `TitleModerated` → gateway:
 
-- **BLOCKED** → reject automatically.
+- **BLOCKED** → reject automatically. Only the deterministic rules (unsafe content, PII, text
+  aimed at AI systems) can produce BLOCKED. If the model itself says BLOCK, the result is
+  NEEDS_ATTENTION with a HIGH flag, and an editor decides. In testing, the 4B local model
+  flagged a "spoiler" that was not there and an allowed genre as "not allowed". Rejecting
+  with no person involved needs a check that cannot hallucinate.
 - **OK / NEEDS_ATTENTION** → user task "Review metadata" (48 h timer, then escalate to admins).
   - **APPROVE** → publish (with the editor's edits).
   - **REQUEST_CHANGES** → enrichment again with the editor's notes. At most two rounds; after

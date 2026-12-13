@@ -17,10 +17,11 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from app.jobs.consumer import SqsJobConsumer
 from app.jobs.events import Envelope, envelope_from_body
-from app.jobs.handlers import JOBS_PRINCIPAL, confidence_of, flag_code
+from app.jobs.handlers import JOBS_PRINCIPAL, confidence_of, flag_code, result_of
 from app.jobs.publisher import InMemoryPublisher
 from app.main import create_app
 from app.services import Services
+from app.workflows.moderation import Issue
 from tests.support import (
     CATALOG,
     NIGHT_HEIST,
@@ -79,6 +80,21 @@ def test_confidence_comes_from_the_checks() -> None:
     assert confidence_of({"factsSupported": True, "attempts": 1, "ruleFlags": []}) == 0.9
     assert confidence_of({"factsSupported": None, "attempts": 2, "ruleFlags": ["x"]}) == 0.3
     assert confidence_of({"factsSupported": False, "attempts": 2, "ruleFlags": ["x"]}) == 0.0
+
+
+def issue(source: str, severity: str) -> Issue:
+    return Issue.model_validate(
+        {"source": source, "rule": "r", "severity": severity, "message": "m"}
+    )
+
+
+def test_only_the_rules_can_reject_a_title_without_an_editor() -> None:
+    assert result_of([]) == "OK"
+    assert result_of([issue("rules", "REVIEW")]) == "NEEDS_ATTENTION"
+    assert result_of([issue("rules", "BLOCK")]) == "BLOCKED"
+    # A small model also reports violations that are not there: an editor decides.
+    assert result_of([issue("model", "BLOCK")]) == "NEEDS_ATTENTION"
+    assert result_of([issue("model", "BLOCK"), issue("rules", "BLOCK")]) == "BLOCKED"
 
 
 def test_envelopes_arrive_wrapped_by_eventbridge_or_bare() -> None:

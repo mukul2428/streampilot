@@ -41,7 +41,6 @@ log = structlog.get_logger(__name__)
 # proposal goes to an editor through the workflow, and the editor's approval publishes it.
 JOBS_PRINCIPAL = Principal(user_id="service:ai-jobs", username="ai-jobs", roles=("editor",))
 
-VERDICT_TO_RESULT = {"PASS": "OK", "REVIEW": "NEEDS_ATTENTION", "BLOCK": "BLOCKED"}
 SEVERITY_TO_FLAG = {"REVIEW": "MEDIUM", "BLOCK": "HIGH"}
 HANDLED = {"TitleEnrichmentRequested.v1", "TitleModerationRequested.v1", "TitlePublished.v1"}
 
@@ -61,6 +60,16 @@ def flags_from(issues: list[Issue]) -> list[ModerationFlag]:
         )
         for issue in issues
     ]
+
+
+def result_of(issues: list[Issue]) -> str:
+    """The workflow's moderation result. BLOCKED rejects the title with no person involved, so
+    only the deterministic rules (unsafe content, PII, text aimed at AI systems) may cause it.
+    A BLOCK the model raises stays a HIGH flag, and an editor decides: a small model also
+    reports violations that are not there, and a good title must not vanish because of one."""
+    if any(issue.source == "rules" and issue.severity == "BLOCK" for issue in issues):
+        return "BLOCKED"
+    return "NEEDS_ATTENTION" if issues else "OK"
 
 
 def confidence_of(checks: dict[str, Any]) -> float:
@@ -161,7 +170,7 @@ class AiJobHandlers:
             jobId=job.jobId,
             titleId=job.titleId,
             processInstanceKey=job.processInstanceKey,
-            result=VERDICT_TO_RESULT[report.verdict],  # type: ignore[arg-type]
+            result=result_of(report.issues),  # type: ignore[arg-type]
             flags=flags_from(report.issues),
             model=model,
             promptVersion=MODERATION_PROMPT.id if report.model_checked else "rules",
