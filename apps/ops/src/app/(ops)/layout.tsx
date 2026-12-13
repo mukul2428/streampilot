@@ -1,4 +1,4 @@
-import { Bot, Gauge, LogOut } from 'lucide-react';
+import { Activity, Bot, ClipboardCheck, Gauge, LogOut, Upload } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,24 @@ export default async function OpsLayout({ children }: { children: ReactNode }) {
             Stream<span className="text-brand">Pilot</span> Ops
           </Link>
           <nav className="flex items-center gap-1 text-sm">
+            <Link
+              href="/uploads"
+              className="flex items-center gap-1 rounded-md px-3 py-2 text-zinc-300 hover:bg-zinc-800"
+            >
+              <Upload className="size-4" aria-hidden /> Uploads
+            </Link>
+            <Link
+              href="/reviews"
+              className="flex items-center gap-1 rounded-md px-3 py-2 text-zinc-300 hover:bg-zinc-800"
+            >
+              <ClipboardCheck className="size-4" aria-hidden /> Reviews
+            </Link>
+            <Link
+              href="/analytics"
+              className="flex items-center gap-1 rounded-md px-3 py-2 text-zinc-300 hover:bg-zinc-800"
+            >
+              <Activity className="size-4" aria-hidden /> Analytics
+            </Link>
             <Link
               href="/copilot"
               className="flex items-center gap-1 rounded-md px-3 py-2 text-zinc-300 hover:bg-zinc-800"
