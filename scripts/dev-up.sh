@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 
 # Local env files from the committed examples (all git-ignored).
 for dir in services/catalog services/entitlement services/playback services/bff services/ai \
-  services/mcp-server; do
+  services/mcp-server services/workflow; do
   if [ ! -f "$dir/.env" ]; then
     cp "$dir/.env.example" "$dir/.env"
     echo "Created $dir/.env"
@@ -27,6 +27,11 @@ done
 # Shared packages and the seed data must be built before the seeds run.
 pnpm turbo run build --filter='!@streampilot/web' --filter='!@streampilot/ops' \
   --output-logs=errors-only
+
+# The build produced the on-upload Lambda bundle: (re)deploy it to LocalStack and connect
+# the S3 trigger, so an upload from the ops console starts content approval.
+docker compose -f docker/docker-compose.yml exec -T localstack \
+  /opt/streampilot/scripts/deploy-lambdas.sh
 
 pnpm --filter @streampilot/catalog db:migrate
 pnpm --filter @streampilot/catalog db:seed
@@ -56,12 +61,15 @@ cat <<'MSG'
 
 Starting StreamPilot:
   Web app      http://localhost:3000   (sign in as viewer / viewer, free / free, editor / editor)
-  Ops console  http://localhost:3001   (editor / editor or admin / admin: copilot, AI usage)
+  Ops console  http://localhost:3001   (editor / editor or admin / admin: uploads, reviews,
+                                       analytics, copilot, AI usage)
   BFF          http://localhost:4000/graphql
   Catalog      http://localhost:4001/docs
   Entitlement  http://localhost:4002/docs
   Playback     http://localhost:4003/docs
   AI           http://localhost:8000/docs  (embeds the catalog on first start)
+  Workflow     http://localhost:4004/docs
+  Camunda      http://localhost:8088   (demo / demo: Operate and Tasklist)
   MCP (HTTP)   http://localhost:4005/mcp   (Keycloak bearer token; see services/mcp-server)
 MSG
 
@@ -72,5 +80,6 @@ exec pnpm turbo run dev \
   --filter=@streampilot/catalog \
   --filter=@streampilot/entitlement \
   --filter=@streampilot/playback \
+  --filter=@streampilot/workflow \
   --filter=@streampilot/ai \
   --filter=@streampilot/mcp-server
