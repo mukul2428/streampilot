@@ -24,7 +24,7 @@ export interface ErrorCodeCount {
 export type MaturityRating = 'U' | 'UA7' | 'UA13' | 'UA16' | 'A';
 
 /**
- * The AI service drafted metadata. It is a proposal: an editor accepts or edits it. Producer: ai. Consumers: workflow, catalog.
+ * The AI service drafted metadata. It is a proposal: an editor accepts or edits it. Producer: ai. Consumer: workflow.
  */
 export interface TitleEnrichedV1 {
   jobId: string;

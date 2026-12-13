@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.streampilot.dev/events/TitleEnriched.v1.json",
   "title": "TitleEnrichedV1",
-  "description": "The AI service drafted metadata. It is a proposal: an editor accepts or edits it. Producer: ai. Consumers: workflow, catalog.",
+  "description": "The AI service drafted metadata. It is a proposal: an editor accepts or edits it. Producer: ai. Consumer: workflow.",
   "x-event-type": "TitleEnriched",
   "x-event-version": 1,
   "type": "object",

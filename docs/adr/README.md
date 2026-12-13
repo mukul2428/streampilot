@@ -10,6 +10,7 @@
 | [0006](0006-web-tokens-stay-on-the-server.md)                | The web app keeps OAuth tokens on the server                | accepted |
 | [0007](0007-local-embeddings-and-ai-provider-abstraction.md) | Local embeddings by default, behind a provider abstraction  | accepted |
 | [0008](0008-agents-copilot-and-mcp.md)                       | Agents, copilot and MCP: local LLM, LangGraph, transports   | accepted |
+| [0009](0009-content-approval-workflow-and-telemetry.md)      | Content approval on Camunda 8, ingestion and telemetry      | accepted |
 
 Planned (spec section 12): pgvector vs OpenSearch, Camunda vs Step Functions,
 Python for AI, Fargate vs EKS.

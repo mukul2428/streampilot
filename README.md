@@ -4,10 +4,11 @@ An OTT (Netflix-style) streaming platform: a Node.js/TypeScript GraphQL BFF and 
 plus a Python LangGraph multi-agent content-ops copilot on Amazon Bedrock that enriches, moderates
 and searches content, with Camunda BPMN approval workflows and event-driven AWS services.
 
-> **Status: Phase 3 (agents, copilot, MCP) done.** Viewers browse, play and search by meaning.
-> Editors use the ops console: a streaming copilot that answers catalog and playback questions
-> with tools and citations, asks before it changes anything, and blocks prompt injection.
-> MCP clients can query the catalog. See [Roadmap](#roadmap).
+> **Status: Phase 4 (workflow, ingestion, telemetry) done.** Viewers browse, play and search by
+> meaning. Editors upload titles from the ops console; a Camunda workflow has the AI draft
+> metadata and moderate it, an editor reviews the proposal, and approval publishes the title to
+> the home page. Player telemetry flows through Kafka into the analytics. The copilot answers
+> catalog and playback questions with tools and citations. See [Roadmap](#roadmap).
 
 ## Prerequisites
 
@@ -94,15 +95,41 @@ hosted model works by setting `LLM_PROVIDER` in `services/ai/.env`
 ([ADR 0008](docs/adr/0008-agents-copilot-and-mcp.md)). What the AI may and may not do is
 written down in [docs/responsible-ai.md](docs/responsible-ai.md).
 
+### Try it (Phase 4 acceptance)
+
+Sign in to the ops console (http://localhost:3001) as `editor`. Camunda's Operate shows each
+process instance at http://localhost:8088 (`demo` / `demo`).
+
+1. **Upload.** Open **Uploads**, fill in a name and a short brief, pick any small video file and
+   press **Upload**. The browser sends the file straight to S3 with a pre-signed URL. S3 starts
+   the `on-upload` Lambda, which puts `TitleUploaded` on the event bus, and the workflow
+   starts a process. The title shows as _AI enriching_ in the pipeline table.
+2. **AI enrichment and moderation.** The AI service drafts the synopsis, genres, moods, tags and
+   rating, then moderates its own draft. With the local model this takes 10–30 seconds.
+3. **Review.** Open **Reviews**: the title is in the queue with its moderation result. The
+   review screen shows current vs proposed metadata, the flags and the model. Edit anything,
+   then **Approve and publish**. (**Request changes** with a note sends it back to the AI with
+   your note; **Reject** ends it.)
+4. **Published.** Sign in to the viewer app (http://localhost:3000) as `viewer`: the new title
+   is on the home page and found by semantic search. The publish event cleared the home-page
+   cache and re-embedded the title.
+5. **Telemetry.** Play any title for a minute. **Analytics** in the ops console counts the
+   start (player → playback service → Kafka → catalog consumer → daily stats).
+
+How the pieces fit, and what differs from the spec, is in
+[ADR 0009](docs/adr/0009-content-approval-workflow-and-telemetry.md) and the
+[workflow service README](services/workflow/README.md).
+
 ### Local infrastructure
 
-| Service                | Address                 | Notes                                                                                                                                              |
-| ---------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Postgres 16 + pgvector | `localhost:5432`        | databases `catalog` (role `catalog_svc`) and `ai` (role `ai_svc`, schemas `ai`, `vectors`)                                                         |
-| Redis 7                | `localhost:6379`        | cache, rate limits, semantic cache                                                                                                                 |
-| LocalStack             | `http://localhost:4566` | buckets, queues + DLQs, topics, event bus + rules, DynamoDB table, Kinesis stream: see [bootstrap](docker/localstack/init/ready.d/01-bootstrap.sh) |
-| Keycloak               | `http://localhost:8080` | realm `streampilot`, users `viewer`/`editor`/`admin`/`free`: see [docker/keycloak](docker/keycloak/README.md)                                      |
-| Kafka (KRaft)          | `localhost:9092`        | topics `playback.events`, `playback.events.dlq`                                                                                                    |
+| Service                 | Address                 | Notes                                                                                                                                              |
+| ----------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Postgres 16 + pgvector  | `localhost:5432`        | databases `catalog` (role `catalog_svc`) and `ai` (role `ai_svc`, schemas `ai`, `vectors`)                                                         |
+| Redis 7                 | `localhost:6379`        | cache, rate limits, semantic cache                                                                                                                 |
+| LocalStack              | `http://localhost:4566` | buckets, queues + DLQs, topics, event bus + rules, DynamoDB table, Kinesis stream: see [bootstrap](docker/localstack/init/ready.d/01-bootstrap.sh) |
+| Keycloak                | `http://localhost:8080` | realm `streampilot`, users `viewer`/`editor`/`admin`/`free`: see [docker/keycloak](docker/keycloak/README.md)                                      |
+| Kafka (KRaft)           | `localhost:9092`        | topics `playback.events`, `playback.events.dlq`                                                                                                    |
+| Camunda 8 (lightweight) | `http://localhost:8088` | Operate and Tasklist (`demo` / `demo`); gRPC on `26500`: see [docker/camunda](docker/camunda/application.yaml)                                     |
 
 LocalStack runs image 4.14, the last one that needs no auth token. To use a current release,
 see [ADR 0002](docs/adr/0002-localstack-image.md) and `docker/.env.example`.
@@ -113,19 +140,26 @@ see [ADR 0002](docs/adr/0002-localstack-image.md) and `docker/.env.example`.
 browser ──► apps/web (Next.js) ──► services/bff (GraphQL) ──┬─► catalog      (Postgres, Prisma)
 browser ──► apps/ops (Next.js) ──►   JWT check, DataLoader,  ├─► entitlement  (DynamoDB)
             Auth.js + Keycloak       Redis cache, limits,    ├─► playback     (DynamoDB, S3) ─► catalog, entitlement
-                                     copilot SSE proxy       └─► ai (FastAPI) (Postgres + pgvector, Redis, LLM) ─► catalog
-MCP client ──► services/mcp-server (stdio or HTTP) ──────────────► catalog, ai
+                                     copilot SSE proxy       ├─► ai (FastAPI) (Postgres + pgvector, Redis, LLM) ─► catalog
+                                                             └─► workflow     (Camunda 8 workers, S3 pre-sign) ─► catalog
+MCP client ──► services/mcp-server (stdio or HTTP) ──────────────► catalog, ai, workflow
+
+upload ─► S3 ─► lambda on-upload ─► EventBridge ─► workflow-events ─► workflow ─► Camunda process
+                                        ▲  │ ─► ai-jobs ─► ai (enrich, moderate, re-embed) ─┘
+                                        │  └─► bff-events (cache) · SNS notifications, alerts
+player ─► playback ─► Kafka playback.events ─► catalog consumer ─► daily stats (analytics)
 ```
 
 | App / service | Port | Does                                                                                         | Docs                                    |
 | ------------- | ---- | -------------------------------------------------------------------------------------------- | --------------------------------------- |
 | `web`         | 3000 | Viewer app: home rails, title pages, search, HLS player (hls.js), devices, continue watching | —                                       |
-| `ops`         | 3001 | Ops console (editors, admins): streaming copilot, AI usage and guardrail report              | —                                       |
+| `ops`         | 3001 | Ops console (editors, admins): uploads, review queue, analytics, copilot, AI usage           | —                                       |
 | `bff`         | 4000 | GraphQL for every screen: device-aware `home`, batched entitlement, query cost limits        | [schema](services/bff/schema.graphql)   |
 | `catalog`     | 4001 | Titles, series and episodes, collections (rails), trigram search; editors create and publish | http://localhost:4001/docs              |
 | `entitlement` | 4002 | Plans, grants, devices (max 5), concurrent-stream slots                                      | http://localhost:4002/docs              |
 | `playback`    | 4003 | Playback sessions, manifest URLs, heartbeats, progress (resume, continue watching)           | http://localhost:4003/docs              |
 | `ai`          | 8000 | Semantic search, LangGraph copilot and agents, enrichment, moderation, guardrails, costs     | [README](services/ai/README.md)         |
+| `workflow`    | 4004 | Content approval: Camunda 8 process and job workers, upload tickets, review tasks            | [README](services/workflow/README.md)   |
 | `mcp-server`  | 4005 | MCP tools and resources over the catalog, search, analytics and guidelines (read-only)       | [README](services/mcp-server/README.md) |
 
 - **Auth.** The web app signs in with Authorization Code + PKCE and keeps tokens on the server
@@ -180,25 +214,23 @@ MCP client ──► services/mcp-server (stdio or HTTP) ───────�
 
 ### Not built yet (by design)
 
-| Item                                                          | Where                             |
-| ------------------------------------------------------------- | --------------------------------- |
-| Playback telemetry is logged, not yet sent to Kafka / Kinesis | Phase 4                           |
-| Analytics come from seed data until telemetry is wired        | Phase 4                           |
-| Review queue (and the MCP tool `list_review_queue`)           | Phase 4 (needs Camunda)           |
-| Cache invalidation on `TitlePublished` (cache TTLs for now)   | Phase 4                           |
-| Bedrock / Langfuse in the cloud (local model, logs for now)   | Phase 6 (settings exist already)  |
-| Rate limiting                                                 | Phase 7                           |
-| TV-style UI (`/tv`)                                           | Phase 8                           |
-| Google SSO in Keycloak                                        | optional: needs OAuth credentials |
+| Item                                                        | Where                             |
+| ----------------------------------------------------------- | --------------------------------- |
+| Transcoding: uploads play a sample stream (ADR 0009)        | Phase 6 (MediaConvert)            |
+| Transactional outbox for `TitlePublished`                   | later (ADR 0009)                  |
+| Bedrock / Langfuse in the cloud (local model, logs for now) | Phase 6 (settings exist already)  |
+| Rate limiting                                               | Phase 7                           |
+| TV-style UI (`/tv`)                                         | Phase 8                           |
+| Google SSO in Keycloak                                      | optional: needs OAuth credentials |
 
 ## Repository layout
 
 ```
-apps/            web (viewer) ✅, ops (copilot, AI usage) ✅         Phase 1, 3 (review queue: 4)
+apps/            web (viewer) ✅, ops (uploads, reviews, copilot) ✅ Phase 1, 3–4
 services/        bff, catalog, entitlement, playback ✅,            Phase 1
                  ai (Python) ✅, mcp-server (TypeScript) ✅,         Phase 2–3
-                 workflow                                           Phase 4
-lambdas/         on-upload, event-router                            Phase 4
+                 workflow ✅                                        Phase 4
+lambdas/         on-upload ✅                                       Phase 4
 packages/
   config/        tsconfig, ESLint, Prettier, Jest presets; zod env loader
   logger/        pino JSON logs with OTel trace ids and secret redaction
@@ -259,10 +291,10 @@ const incoming = parseEvent(JSON.parse(message.Body)); // consumers validate too
 | `TitleUploaded.v1`            | lambda on-upload  | workflow-events queue                               |
 | `TitleEnrichmentRequested.v1` | workflow          | ai-jobs queue                                       |
 | `TitleModerationRequested.v1` | workflow          | ai-jobs queue                                       |
-| `TitleEnriched.v1`            | ai                | workflow-events, catalog-events                     |
+| `TitleEnriched.v1`            | ai                | workflow-events                                     |
 | `TitleModerated.v1`           | ai                | workflow-events                                     |
 | `TitlePublished.v1`           | catalog           | bff-events, ai-jobs (re-embed), notifications topic |
-| `PlaybackError.v1`            | playback consumer | alerts topic                                        |
+| `PlaybackError.v1`            | catalog telemetry | alerts topic                                        |
 
 `TitleModerationRequested.v1` is not in spec section 7.3. It was added because the `ai-jobs`
 queue carries moderation jobs and needs an event that requests one. Every queue has a DLQ
@@ -292,8 +324,8 @@ staged files are formatted by lint-staged on commit.
 | 1     | Catalog, entitlement, playback services; BFF; Keycloak auth; viewer app | ✅ done |
 | 2     | AI service: embeddings, pgvector hybrid search, semantic search         | ✅ done |
 | 3     | LangGraph agents, RAG copilot, guardrails, MCP server                   | ✅ done |
-| 4     | Camunda workflow, event-driven ingestion, telemetry, ops dashboard      | next    |
-| 5     | OpenTelemetry end-to-end, Grafana stack, LLM evals in CI                |         |
+| 4     | Camunda workflow, event-driven ingestion, telemetry, ops dashboard      | ✅ done |
+| 5     | OpenTelemetry end-to-end, Grafana stack, LLM evals in CI                | next    |
 | 6     | AWS CDK deployment, blue-green and canary                               |         |
 | 7     | Resilience tests, load tests, docs polish                               |         |
 | 8     | Device-specific aggregation, TV UI                                      |         |

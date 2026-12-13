@@ -77,6 +77,23 @@ prompt version, reuses that answer.
 Every model call is recorded in `ai.llm_call` with tokens, cost, latency and prompt version
 (`app/llm/usage.py`). It is also sent to Langfuse when the `LANGFUSE_*` variables are set.
 
+## Background jobs (content approval)
+
+When `AI_JOBS_QUEUE_URL` is set, the service long-polls the `ai-jobs` SQS queue
+(`app/jobs/`):
+
+| Event                         | Does                                                             | Answers with        |
+| ----------------------------- | ---------------------------------------------------------------- | ------------------- |
+| `TitleEnrichmentRequested.v1` | Runs the metadata workflow (prompt `metadata.v2`, reviewer notes) | `TitleEnriched.v1`  |
+| `TitleModerationRequested.v1` | Runs the moderation workflow on the proposed metadata            | `TitleModerated.v1` |
+| `TitlePublished.v1`           | Re-embeds the title, so it is searchable at once                 | —                   |
+
+Each event is handled once: its id is recorded in `ai.processed_event`. A result's event id is
+derived from the request's id, so a retry publishes the same event, never a second one. A
+message that keeps failing moves to the queue's DLQ after 5 tries. Answers go back to the
+workflow through EventBridge, with the job id the workflow sent
+([ADR 0009](../../docs/adr/0009-content-approval-workflow-and-telemetry.md)).
+
 ## Providers
 
 | Setting              | Local default            | Alternatives                                    |
