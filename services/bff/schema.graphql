@@ -115,6 +115,17 @@ type CopilotToolCall {
   tool: String!
 }
 
+input DecideReviewInput {
+  decision: ReviewDecision!
+
+  """APPROVE: the final metadata"""
+  metadata: MetadataInput
+
+  """Required for REQUEST_CHANGES"""
+  notes: String
+  taskKey: ID!
+}
+
 type Device {
   id: ID!
   lastSeen: String!
@@ -180,6 +191,15 @@ enum MatchSource {
   VECTOR
 }
 
+input MetadataInput {
+  genres: [String!]
+  maturityRating: String
+  moods: [String!]
+  shortSynopsis: String
+  synopsis: String
+  tags: [String!]
+}
+
 """AI-written metadata for an editor to review; the title is unchanged"""
 type MetadataProposal {
   """Schema, rule and self-check results, as JSON"""
@@ -201,6 +221,13 @@ type MetadataProposal {
   synopsis: String!
   tags: [String!]!
   titleId: ID!
+}
+
+type ModerationFlag {
+  code: String!
+  field: String
+  message: String!
+  severity: String!
 }
 
 type ModerationIssue {
@@ -239,6 +266,9 @@ type Mutation {
   """Approve or decline the change the copilot proposed"""
   confirmCopilotAction(approved: Boolean!, threadId: ID!): CopilotAnswer!
 
+  """Approve (publishes), request changes (another AI round) or reject"""
+  decideReview(input: DecideReviewInput!): ReviewDecisionResult!
+
   """Generate a metadata proposal for review"""
   enrichTitle(titleId: ID!): MetadataProposal!
 
@@ -262,6 +292,9 @@ type Mutation {
   """
   startPlayback(deviceId: ID!, titleId: ID!): PlaybackSession!
 
+  """Create a draft title and get a pre-signed URL to PUT its media file to"""
+  startUpload(input: StartUploadInput!): UploadTicket!
+
   """Stop playback, saving the final position, and free the stream slot"""
   stopPlayback(input: PlaybackProgressInput, sessionId: ID!): Boolean!
 }
@@ -269,6 +302,24 @@ type Mutation {
 type PageInfo {
   endCursor: String
   hasNextPage: Boolean!
+}
+
+"""Where a title is in content approval"""
+enum PipelineStatus {
+  DRAFT
+  ENRICHING
+  IN_REVIEW
+  PUBLISHED
+  REJECTED
+}
+
+type PipelineTitle {
+  id: ID!
+  name: String!
+  slug: String!
+  status: PipelineStatus!
+  type: String!
+  updatedAt: String
 }
 
 enum Plan {
@@ -371,6 +422,15 @@ type Query {
   """Devices registered to the signed-in user"""
   myDevices: [Device!]!
 
+  """Titles moving through content approval, most recently changed first"""
+  pipelineTitles(first: Int! = 30): [PipelineTitle!]!
+
+  """One open review"""
+  review(taskKey: ID!): Review!
+
+  """Open reviews, oldest first"""
+  reviewQueue: [ReviewSummary!]!
+
   """Keyword search over movies and series"""
   search(first: Int! = 20, query: String!): SearchResult!
 
@@ -403,6 +463,75 @@ input RegisterDeviceInput {
   type: DeviceType!
 }
 
+"""One review: the title now, the AI proposal, moderation flags"""
+type Review {
+  confidence: Float
+  createdAt: String!
+  current: ReviewCurrentTitle!
+  flags: [ModerationFlag!]!
+  maxRevisions: Int!
+  model: String
+  moderationResult: String
+
+  """The previous round's reviewer notes"""
+  previousNotes: String
+  promptVersion: String
+  proposal: ReviewMetadata
+  revision: Int!
+  taskKey: ID!
+  titleId: ID!
+}
+
+type ReviewCurrentTitle {
+  genres: [String!]!
+  languages: [String!]!
+  maturityRating: String!
+  moods: [String!]!
+  name: String!
+  releaseYear: Int
+  shortSynopsis: String!
+  slug: String!
+  status: String!
+  synopsis: String!
+  tags: [String!]!
+  type: String!
+}
+
+enum ReviewDecision {
+  APPROVE
+  REJECT
+  REQUEST_CHANGES
+}
+
+type ReviewDecisionResult {
+  decision: ReviewDecision!
+  taskKey: ID!
+}
+
+type ReviewMetadata {
+  genres: [String!]!
+  maturityRating: String!
+  moods: [String!]!
+  shortSynopsis: String!
+  synopsis: String!
+  tags: [String!]!
+}
+
+type ReviewSummary {
+  createdAt: String!
+  flagCount: Int!
+
+  """LOW, MEDIUM or HIGH"""
+  highestSeverity: String
+
+  """OK, NEEDS_ATTENTION or BLOCKED"""
+  moderationResult: String
+  revision: Int!
+  taskKey: ID!
+  titleId: ID!
+  titleName: String!
+}
+
 """A semantic search result"""
 type SearchHit {
   matchedBy: [MatchSource!]!
@@ -419,6 +548,24 @@ type SearchResult {
   items: [Title!]!
   query: String!
   totalCount: Int!
+}
+
+input StartUploadInput {
+  contentType: String!
+
+  """Editor's brief; the AI drafts the final synopsis from it"""
+  description: String!
+  durationSec: Int
+  fileName: String!
+  languages: [String!]
+  name: String!
+  releaseYear: Int
+
+  """Exact file size in bytes"""
+  sizeBytes: Float!
+
+  """MOVIE or SERIES"""
+  type: String!
 }
 
 enum SynopsisLength {
@@ -500,6 +647,24 @@ type TopPlaybackErrors {
   to: String!
   totalErrors: Int!
   totalStarts: Int!
+}
+
+type UploadHeader {
+  name: String!
+  value: String!
+}
+
+"""Where and how to PUT the media file (straight to S3)"""
+type UploadTicket {
+  expiresAt: String!
+
+  """Send exactly these headers: they are signed"""
+  headers: [UploadHeader!]!
+  method: String!
+  objectKey: String!
+  slug: String!
+  titleId: ID!
+  uploadUrl: String!
 }
 
 type User {
