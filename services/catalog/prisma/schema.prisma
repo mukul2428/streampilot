@@ -102,6 +102,8 @@ model PlaybackDailyStats {
   completes      Int      @default(0)
   errors         Int      @default(0)
   avgBitrateKbps Int      @default(0)
+  /// How many bitrate samples avgBitrateKbps averages, so live events can update it.
+  bitrateSamples Int      @default(0)
   avgStartupMs   Int      @default(0)
   rebufferRatio  Float    @default(0)
 
@@ -118,4 +120,23 @@ model PlaybackErrorDailyStats {
 
   @@id([titleId, date, errorCode])
   @@index([date, errorCode])
+}
+
+/// Telemetry events already counted, so a redelivered Kafka message is not counted twice.
+/// Rows older than the topic's retention are pruned.
+model ProcessedPlaybackEvent {
+  eventId     String   @id @db.Uuid
+  processedAt DateTime @default(now())
+
+  @@index([processedAt])
+}
+
+/// One PlaybackError.v1 alert per title and UTC day, at most.
+model PlaybackAlert {
+  titleId   String   @db.Uuid
+  date      DateTime @db.Date
+  errorRate Float
+  createdAt DateTime @default(now())
+
+  @@id([titleId, date])
 }

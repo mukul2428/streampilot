@@ -93,7 +93,8 @@ export class TitlesController {
   changeStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ChangeStatusDto,
+    @CurrentPrincipal() principal: Principal,
   ): Promise<TitleDto> {
-    return this.titles.changeStatus(id, dto.status);
+    return this.titles.changeStatus(id, dto.status, principal);
   }
 }

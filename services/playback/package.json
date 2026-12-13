@@ -20,6 +20,7 @@
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
     "@nestjs/swagger": "^12.1.3",
+    "@platformatic/kafka": "^2.21.0",
     "@streampilot/auth": "workspace:*",
     "@streampilot/config": "workspace:*",
     "@streampilot/nest-kit": "workspace:*",

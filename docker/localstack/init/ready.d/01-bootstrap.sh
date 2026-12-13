@@ -26,7 +26,7 @@ aws s3api put-bucket-cors --bucket streampilot-uploads --cors-configuration '{
 
 echo "[bootstrap] SQS queues, each with a dead-letter queue"
 # name:visibilityTimeoutSeconds
-for spec in ai-jobs:300 workflow-events:60 catalog-events:60 bff-events:30; do
+for spec in ai-jobs:300 workflow-events:60 bff-events:30; do
   name="${spec%%:*}"
   visibility="${spec##*:}"
   aws sqs create-queue --queue-name "${name}-dlq" \
@@ -60,7 +60,6 @@ route() {
 
 route to-workflow  "$(queue_arn workflow-events)" TitleUploaded.v1 TitleEnriched.v1 TitleModerated.v1
 route to-ai-jobs   "$(queue_arn ai-jobs)" TitleEnrichmentRequested.v1 TitleModerationRequested.v1 TitlePublished.v1
-route to-catalog   "$(queue_arn catalog-events)" TitleEnriched.v1
 route to-bff       "$(queue_arn bff-events)" TitlePublished.v1
 route notify-publish "$(topic_arn streampilot-notifications)" TitlePublished.v1
 route alert-playback "$(topic_arn streampilot-alerts)" PlaybackError.v1
@@ -89,5 +88,8 @@ aws dynamodb create-table --table-name streampilot-playback \
 
 echo "[bootstrap] Kinesis stream (AWS counterpart of the Kafka telemetry topic)"
 aws kinesis create-stream --stream-name playback-events --shard-count 1
+
+# Lambdas deploy only once built; dev-up runs the same script again after `pnpm build`.
+/opt/streampilot/scripts/deploy-lambdas.sh
 
 echo "[bootstrap] done"

@@ -1,4 +1,5 @@
-import { Logger } from '@nestjs/common';
+import { Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { Producer, ProduceAcks, stringSerializers } from '@platformatic/kafka';
 
 export const PLAYBACK_EVENT_TYPES = [
   'START',
@@ -28,9 +29,9 @@ export interface PlaybackTelemetryEvent {
 }
 
 /**
- * Where telemetry goes. Phase 1 logs it; Phase 4 adds Kafka (local) and Kinesis
- * (AWS) implementations and a consumer that aggregates PlaybackDailyStats.
- * The player and the API never change: only the binding does.
+ * Where telemetry goes: Kafka (`TELEMETRY_TRANSPORT=kafka`), where the catalog's
+ * consumer aggregates it into PlaybackDailyStats, or just the log. On AWS this becomes
+ * Kinesis (Phase 6). The player and the API never change: only the binding does.
  */
 export interface TelemetryPublisher {
   publish(events: PlaybackTelemetryEvent[]): Promise<void>;
@@ -46,5 +47,51 @@ export class LogTelemetryPublisher implements TelemetryPublisher {
       this.logger.log({ telemetry: event }, `playback ${event.type}`);
     }
     return Promise.resolve();
+  }
+}
+
+/** The part of a Kafka producer this publisher needs, so tests can pass a fake. */
+export interface TelemetryProducer {
+  send(request: {
+    messages: { topic: string; key: string; value: string }[];
+    acks?: number;
+  }): Promise<unknown>;
+  close(): Promise<void>;
+}
+
+/**
+ * Sends player events to Kafka, keyed by title id: all events of a title land on the
+ * same partition, so the consumer sees them in order. `acks: -1` waits for the broker
+ * to persist the batch. Callers already treat failures as non-fatal for playback.
+ */
+export class KafkaTelemetryPublisher implements TelemetryPublisher, OnApplicationShutdown {
+  constructor(
+    private readonly producer: TelemetryProducer,
+    private readonly topic: string,
+  ) {}
+
+  static connect(brokers: string[], topic: string): KafkaTelemetryPublisher {
+    const producer = new Producer({
+      clientId: 'playback-telemetry',
+      bootstrapBrokers: brokers,
+      serializers: stringSerializers,
+    });
+    return new KafkaTelemetryPublisher(producer, topic);
+  }
+
+  async publish(events: PlaybackTelemetryEvent[]): Promise<void> {
+    if (events.length === 0) return;
+    await this.producer.send({
+      messages: events.map((event) => ({
+        topic: this.topic,
+        key: event.titleId,
+        value: JSON.stringify(event),
+      })),
+      acks: ProduceAcks.ALL,
+    });
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.producer.close();
   }
 }

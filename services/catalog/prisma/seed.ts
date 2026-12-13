@@ -52,18 +52,17 @@ async function main(): Promise<void> {
       ),
     );
 
-    // Synthetic playback analytics for the last 30 days, until the telemetry pipeline writes
-    // real numbers (Phase 4). Re-seeding replaces the window, so the data stays current.
+    // Synthetic playback analytics for the last 30 days, so analytics have history before
+    // any real telemetry arrives.
     const analytics = buildPlaybackAnalytics(titles, { endDate: new Date(), days: 30 });
-    const from = analytics.daily.reduce(
-      (min, row) => (row.date < min ? row.date : min),
-      new Date(),
-    );
+    // Fill only the days that have no stats yet: from Phase 4 the telemetry consumer adds
+    // live events to these rows, and re-running the seed must not erase them.
     await prisma.$transaction([
-      prisma.playbackDailyStats.deleteMany({ where: { date: { gte: from } } }),
-      prisma.playbackErrorDailyStats.deleteMany({ where: { date: { gte: from } } }),
-      prisma.playbackDailyStats.createMany({ data: analytics.daily }),
-      prisma.playbackErrorDailyStats.createMany({ data: analytics.errors }),
+      prisma.playbackDailyStats.createMany({
+        data: analytics.daily.map((row) => ({ ...row, bitrateSamples: row.starts })),
+        skipDuplicates: true,
+      }),
+      prisma.playbackErrorDailyStats.createMany({ data: analytics.errors, skipDuplicates: true }),
     ]);
 
     const counts = await prisma.title.groupBy({ by: ['type'], _count: true });

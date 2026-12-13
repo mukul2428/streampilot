@@ -64,7 +64,10 @@ services:
       - '${LOCALSTACK_PORT:-4566}:4566'
     volumes:
       - ./localstack/init/ready.d:/etc/localstack/init/ready.d:ro
-      # Lambda functions run as sibling containers (used from Phase 4).
+      - ./localstack/scripts:/opt/streampilot/scripts:ro
+      # Lambda bundles (lambdas/*/dist/*.zip), deployed by scripts/deploy-lambdas.sh.
+      - ../lambdas:/opt/streampilot/lambdas:ro
+      # Lambda functions run as sibling containers.
       - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
       <<: *healthcheck
@@ -142,5 +145,50 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --list
     restart: 'no'
 
+  camunda-data-init:
+    # One-shot: the H2 data volume must belong to the camunda user (1001).
+    image: camunda/camunda:8.10.13
+    user: '0:0'
+    entrypoint:
+      [
+        '/bin/sh',
+        '-c',
+        'chown -R 1001:1001 /usr/local/camunda/camunda-data && chmod 775 /usr/local/camunda/camunda-data',
+      ]
+    volumes:
+      - camunda-data:/usr/local/camunda/camunda-data
+    restart: 'no'
+
+  camunda:
+    # Camunda 8 orchestration cluster, lightweight: Zeebe, Operate, Tasklist and the REST API
+    # (/v2) in one container with H2 storage. UI http://localhost:8088 (demo / demo).
+    # Keycloak already uses 8080 on the host, so the container's 8080 is published on 8088.
+    image: camunda/camunda:8.10.13
+    ports:
+      - '${CAMUNDA_PORT:-8088}:8080'
+      - '${ZEEBE_GRPC_PORT:-26500}:26500'
+    mem_limit: 1g
+    volumes:
+      - camunda:/usr/local/camunda/data
+      - camunda-data:/usr/local/camunda/camunda-data
+      - ./camunda/application.yaml:/usr/local/camunda/config/application.yaml:ro
+    depends_on:
+      camunda-data-init:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *healthcheck
+      start_period: 60s
+      # /bin/sh in this image has no /dev/tcp, so the probe runs under bash.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9600 &&
+          printf 'GET /actuator/health/readiness HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"status":"UP"' <&3
+
 volumes:
   pgdata:
+  camunda:
+  camunda-data:

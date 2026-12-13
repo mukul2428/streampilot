@@ -1,0 +1,270 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Content approval: an uploaded title is enriched and moderated by the AI service, then an editor
+  approves, asks for changes, or rejects it. See services/workflow/README.md and docs/adr/0009.
+
+  Workers (services/workflow/src/workers.ts):
+    title-status     sets the catalog status named in the task header "status"
+    ai-enrich        publishes TitleEnrichmentRequested.v1 (fails into an incident after 3 attempts)
+    ai-moderate      publishes TitleModerationRequested.v1 (same)
+    publish-title    saves the reviewed metadata and publishes the title, as the reviewer
+    escalate-review  notifies admins (SNS) that a review is overdue
+  The AI answers (TitleEnriched.v1, TitleModerated.v1) arrive as messages correlated on the job id.
+-->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+  id="content-approval-definitions"
+  targetNamespace="https://streampilot.dev/bpmn"
+  exporter="StreamPilot" exporterVersion="1"
+  modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+
+  <bpmn:message id="msg-title-uploaded" name="TitleUploaded" />
+  <bpmn:message id="msg-title-enriched" name="TitleEnriched">
+    <bpmn:extensionElements>
+      <zeebe:subscription correlationKey="=enrichJobId" />
+    </bpmn:extensionElements>
+  </bpmn:message>
+  <bpmn:message id="msg-title-moderated" name="TitleModerated">
+    <bpmn:extensionElements>
+      <zeebe:subscription correlationKey="=moderateJobId" />
+    </bpmn:extensionElements>
+  </bpmn:message>
+
+  <bpmn:process id="content-approval" name="Content approval" isExecutable="true">
+
+    <!-- One instance per title: the start message is published with correlation key = titleId. -->
+    <bpmn:startEvent id="uploaded" name="Title uploaded">
+      <bpmn:outgoing>f-start</bpmn:outgoing>
+      <bpmn:messageEventDefinition messageRef="msg-title-uploaded" />
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="status-enriching" name="Mark enriching">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="title-status" retries="3" />
+        <zeebe:taskHeaders>
+          <zeebe:header key="status" value="ENRICHING" />
+        </zeebe:taskHeaders>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f-start</bpmn:incoming>
+      <bpmn:incoming>f-revise</bpmn:incoming>
+      <bpmn:outgoing>f-enrich</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="request-enrichment" name="Request AI enrichment">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="ai-enrich" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f-enrich</bpmn:incoming>
+      <bpmn:incoming>f-enrich-retry</bpmn:incoming>
+      <bpmn:outgoing>f-await-enrich</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:receiveTask id="await-enrichment" name="Await enrichment" messageRef="msg-title-enriched">
+      <bpmn:incoming>f-await-enrich</bpmn:incoming>
+      <bpmn:outgoing>f-moderate</bpmn:outgoing>
+    </bpmn:receiveTask>
+
+    <!-- No answer in time: ask again (the worker raises an incident after the third attempt). -->
+    <bpmn:boundaryEvent id="enrich-timeout" name="No answer" attachedToRef="await-enrichment">
+      <bpmn:outgoing>f-enrich-retry</bpmn:outgoing>
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=aiResponseTimeout</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="request-moderation" name="Request AI moderation">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="ai-moderate" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f-moderate</bpmn:incoming>
+      <bpmn:incoming>f-moderate-retry</bpmn:incoming>
+      <bpmn:outgoing>f-await-moderate</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:receiveTask id="await-moderation" name="Await moderation" messageRef="msg-title-moderated">
+      <bpmn:incoming>f-await-moderate</bpmn:incoming>
+      <bpmn:outgoing>f-moderated</bpmn:outgoing>
+    </bpmn:receiveTask>
+
+    <bpmn:boundaryEvent id="moderate-timeout" name="No answer" attachedToRef="await-moderation">
+      <bpmn:outgoing>f-moderate-retry</bpmn:outgoing>
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=aiResponseTimeout</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+
+    <bpmn:exclusiveGateway id="moderation-gateway" name="Moderation result?" default="f-review">
+      <bpmn:incoming>f-moderated</bpmn:incoming>
+      <bpmn:outgoing>f-blocked</bpmn:outgoing>
+      <bpmn:outgoing>f-review</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="status-in-review" name="Mark in review">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="title-status" retries="3" />
+        <zeebe:taskHeaders>
+          <zeebe:header key="status" value="IN_REVIEW" />
+        </zeebe:taskHeaders>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f-review</bpmn:incoming>
+      <bpmn:outgoing>f-human-review</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- Completed by the ops console through the workflow service, with variables
+         decision (APPROVE | REQUEST_CHANGES | REJECT), reviewedBy, reviewerNotes, metadata. -->
+    <bpmn:userTask id="human-review" name="Review title">
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:assignmentDefinition candidateGroups="editors" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f-human-review</bpmn:incoming>
+      <bpmn:outgoing>f-decided</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- Non-interrupting: the review stays open while admins are told it is overdue. -->
+    <bpmn:boundaryEvent id="review-overdue" name="Overdue" cancelActivity="false" attachedToRef="human-review">
+      <bpmn:outgoing>f-escalate</bpmn:outgoing>
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=reviewTimeout</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="escalate" name="Notify admins">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="escalate-review" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f-escalate</bpmn:incoming>
+      <bpmn:outgoing>f-escalated</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="escalated" name="Admins notified">
+      <bpmn:incoming>f-escalated</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:exclusiveGateway id="decision-gateway" name="Decision?" default="f-reject">
+      <bpmn:incoming>f-decided</bpmn:incoming>
+      <bpmn:outgoing>f-approve</bpmn:outgoing>
+      <bpmn:outgoing>f-request-changes</bpmn:outgoing>
+      <bpmn:outgoing>f-reject</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- At most 2 rounds of changes; the workflow service refuses a third. -->
+    <bpmn:scriptTask id="count-revision" name="Count revision">
+      <bpmn:extensionElements>
+        <zeebe:script expression="=revision + 1" resultVariable="nextRevision" />
+        <zeebe:ioMapping>
+          <zeebe:output source="=nextRevision" target="revision" />
+          <zeebe:output source="=0" target="enrichRequests" />
+          <zeebe:output source="=0" target="moderateRequests" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f-request-changes</bpmn:incoming>
+      <bpmn:outgoing>f-revise</bpmn:outgoing>
+    </bpmn:scriptTask>
+
+    <bpmn:serviceTask id="publish" name="Publish title">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="publish-title" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f-approve</bpmn:incoming>
+      <bpmn:outgoing>f-published</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="published" name="Published">
+      <bpmn:incoming>f-published</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="status-rejected" name="Mark rejected">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="title-status" retries="3" />
+        <zeebe:taskHeaders>
+          <zeebe:header key="status" value="REJECTED" />
+        </zeebe:taskHeaders>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f-blocked</bpmn:incoming>
+      <bpmn:incoming>f-reject</bpmn:incoming>
+      <bpmn:outgoing>f-rejected</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="rejected" name="Rejected">
+      <bpmn:incoming>f-rejected</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="f-start" sourceRef="uploaded" targetRef="status-enriching" />
+    <bpmn:sequenceFlow id="f-enrich" sourceRef="status-enriching" targetRef="request-enrichment" />
+    <bpmn:sequenceFlow id="f-await-enrich" sourceRef="request-enrichment" targetRef="await-enrichment" />
+    <bpmn:sequenceFlow id="f-enrich-retry" sourceRef="enrich-timeout" targetRef="request-enrichment" />
+    <bpmn:sequenceFlow id="f-moderate" sourceRef="await-enrichment" targetRef="request-moderation" />
+    <bpmn:sequenceFlow id="f-await-moderate" sourceRef="request-moderation" targetRef="await-moderation" />
+    <bpmn:sequenceFlow id="f-moderate-retry" sourceRef="moderate-timeout" targetRef="request-moderation" />
+    <bpmn:sequenceFlow id="f-moderated" sourceRef="await-moderation" targetRef="moderation-gateway" />
+    <bpmn:sequenceFlow id="f-blocked" name="BLOCKED" sourceRef="moderation-gateway" targetRef="status-rejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=moderationResult = "BLOCKED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f-review" name="OK / NEEDS_ATTENTION" sourceRef="moderation-gateway" targetRef="status-in-review" />
+    <bpmn:sequenceFlow id="f-human-review" sourceRef="status-in-review" targetRef="human-review" />
+    <bpmn:sequenceFlow id="f-escalate" sourceRef="review-overdue" targetRef="escalate" />
+    <bpmn:sequenceFlow id="f-escalated" sourceRef="escalate" targetRef="escalated" />
+    <bpmn:sequenceFlow id="f-decided" sourceRef="human-review" targetRef="decision-gateway" />
+    <bpmn:sequenceFlow id="f-approve" name="APPROVE" sourceRef="decision-gateway" targetRef="publish">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=decision = "APPROVE"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f-request-changes" name="REQUEST_CHANGES" sourceRef="decision-gateway" targetRef="count-revision">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=decision = "REQUEST_CHANGES" and revision &lt; 2</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f-reject" name="REJECT" sourceRef="decision-gateway" targetRef="status-rejected" />
+    <bpmn:sequenceFlow id="f-revise" sourceRef="count-revision" targetRef="status-enriching" />
+    <bpmn:sequenceFlow id="f-published" sourceRef="publish" targetRef="published" />
+    <bpmn:sequenceFlow id="f-rejected" sourceRef="status-rejected" targetRef="rejected" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="content-approval-diagram">
+    <bpmndi:BPMNPlane id="content-approval-plane" bpmnElement="content-approval">
+      <bpmndi:BPMNShape id="uploaded_di" bpmnElement="uploaded"><dc:Bounds x="152" y="182" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="status-enriching_di" bpmnElement="status-enriching"><dc:Bounds x="240" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="request-enrichment_di" bpmnElement="request-enrichment"><dc:Bounds x="390" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="await-enrichment_di" bpmnElement="await-enrichment"><dc:Bounds x="540" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="enrich-timeout_di" bpmnElement="enrich-timeout"><dc:Bounds x="572" y="222" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="request-moderation_di" bpmnElement="request-moderation"><dc:Bounds x="690" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="await-moderation_di" bpmnElement="await-moderation"><dc:Bounds x="840" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="moderate-timeout_di" bpmnElement="moderate-timeout"><dc:Bounds x="872" y="222" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="moderation-gateway_di" bpmnElement="moderation-gateway" isMarkerVisible="true"><dc:Bounds x="995" y="175" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="status-in-review_di" bpmnElement="status-in-review"><dc:Bounds x="1100" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="human-review_di" bpmnElement="human-review"><dc:Bounds x="1250" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="review-overdue_di" bpmnElement="review-overdue"><dc:Bounds x="1282" y="222" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="escalate_di" bpmnElement="escalate"><dc:Bounds x="1250" y="300" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="escalated_di" bpmnElement="escalated"><dc:Bounds x="1282" y="412" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="decision-gateway_di" bpmnElement="decision-gateway" isMarkerVisible="true"><dc:Bounds x="1405" y="175" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="count-revision_di" bpmnElement="count-revision"><dc:Bounds x="1380" y="40" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="publish_di" bpmnElement="publish"><dc:Bounds x="1510" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="published_di" bpmnElement="published"><dc:Bounds x="1662" y="182" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="status-rejected_di" bpmnElement="status-rejected"><dc:Bounds x="1510" y="440" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="rejected_di" bpmnElement="rejected"><dc:Bounds x="1662" y="462" width="36" height="36" /></bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="f-start_di" bpmnElement="f-start"><di:waypoint x="188" y="200" /><di:waypoint x="240" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-enrich_di" bpmnElement="f-enrich"><di:waypoint x="340" y="200" /><di:waypoint x="390" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-await-enrich_di" bpmnElement="f-await-enrich"><di:waypoint x="490" y="200" /><di:waypoint x="540" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-enrich-retry_di" bpmnElement="f-enrich-retry"><di:waypoint x="590" y="258" /><di:waypoint x="590" y="290" /><di:waypoint x="440" y="290" /><di:waypoint x="440" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-moderate_di" bpmnElement="f-moderate"><di:waypoint x="640" y="200" /><di:waypoint x="690" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-await-moderate_di" bpmnElement="f-await-moderate"><di:waypoint x="790" y="200" /><di:waypoint x="840" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-moderate-retry_di" bpmnElement="f-moderate-retry"><di:waypoint x="890" y="258" /><di:waypoint x="890" y="290" /><di:waypoint x="740" y="290" /><di:waypoint x="740" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-moderated_di" bpmnElement="f-moderated"><di:waypoint x="940" y="200" /><di:waypoint x="995" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-blocked_di" bpmnElement="f-blocked"><di:waypoint x="1020" y="225" /><di:waypoint x="1020" y="480" /><di:waypoint x="1510" y="480" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-review_di" bpmnElement="f-review"><di:waypoint x="1045" y="200" /><di:waypoint x="1100" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-human-review_di" bpmnElement="f-human-review"><di:waypoint x="1200" y="200" /><di:waypoint x="1250" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-escalate_di" bpmnElement="f-escalate"><di:waypoint x="1300" y="258" /><di:waypoint x="1300" y="300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-escalated_di" bpmnElement="f-escalated"><di:waypoint x="1300" y="380" /><di:waypoint x="1300" y="412" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-decided_di" bpmnElement="f-decided"><di:waypoint x="1350" y="200" /><di:waypoint x="1405" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-approve_di" bpmnElement="f-approve"><di:waypoint x="1455" y="200" /><di:waypoint x="1510" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-request-changes_di" bpmnElement="f-request-changes"><di:waypoint x="1430" y="175" /><di:waypoint x="1430" y="120" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-reject_di" bpmnElement="f-reject"><di:waypoint x="1430" y="225" /><di:waypoint x="1430" y="460" /><di:waypoint x="1510" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-revise_di" bpmnElement="f-revise"><di:waypoint x="1380" y="80" /><di:waypoint x="290" y="80" /><di:waypoint x="290" y="160" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-published_di" bpmnElement="f-published"><di:waypoint x="1610" y="200" /><di:waypoint x="1662" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f-rejected_di" bpmnElement="f-rejected"><di:waypoint x="1610" y="480" /><di:waypoint x="1662" y="480" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

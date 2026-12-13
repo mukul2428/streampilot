@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 compose=(docker compose -f docker/docker-compose.yml)
 
-"${compose[@]}" up -d --wait --wait-timeout 240 postgres redis localstack keycloak kafka
+"${compose[@]}" up -d --wait --wait-timeout 300 postgres redis localstack keycloak kafka camunda
 # One-shot job: create the Kafka topics, then exit.
 "${compose[@]}" run --rm kafka-init > /dev/null
 
@@ -17,4 +17,5 @@ StreamPilot infrastructure is up:
   LocalStack  http://localhost:4566
   Keycloak    http://localhost:8080  (admin / admin)
   Kafka       localhost:9092  (topics: playback.events, playback.events.dlq)
+  Camunda     http://localhost:8088  (demo / demo: Operate, Tasklist; REST API /v2)
 MSG

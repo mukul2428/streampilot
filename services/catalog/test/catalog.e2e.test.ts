@@ -4,12 +4,17 @@ import { join } from 'node:path';
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { randomUUID } from 'node:crypto';
 import { signInternalToken, type Principal } from '@streampilot/auth';
+import { InMemoryEventPublisher } from '@streampilot/messaging';
 import { configureApp } from '@streampilot/nest-kit';
 import { buildCatalog, buildPlaybackAnalytics } from '@streampilot/seed-data';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { type CatalogEnv } from '../src/env';
+import { PrismaService } from '../src/prisma.service';
+import { TelemetryAggregator, type TelemetryEvent, utcDay } from '../src/telemetry/aggregator';
+import { TelemetryConsumer } from '../src/telemetry/consumer';
 
 const SECRET = 'test-secret-that-is-at-least-32-characters';
 const ROOT = join(__dirname, '..');
@@ -23,6 +28,7 @@ describe('catalog service (Postgres via Testcontainers)', () => {
   let app: INestApplication;
   let viewerToken: string;
   let editorToken: string;
+  const publisher = new InMemoryEventPublisher();
 
   const api = () => request(app.getHttpServer());
   const asViewer = (path: string) => api().get(path).set('x-internal-token', viewerToken);
@@ -58,9 +64,16 @@ describe('catalog service (Postgres via Testcontainers)', () => {
       DATABASE_URL: databaseUrl,
       DB_POOL_MAX: 5,
       INTERNAL_TOKEN_SECRET: SECRET,
+      AWS_REGION: 'us-east-1',
+      EVENT_BUS_NAME: 'test',
+      // No KAFKA_BROKERS: the consumer loop stays off; tests call it directly.
+      KAFKA_TELEMETRY_TOPIC: 'playback.events',
+      KAFKA_CONSUMER_GROUP: 'test',
+      PLAYBACK_ALERT_ERROR_RATE: 0.5,
+      PLAYBACK_ALERT_MIN_STARTS: 3,
     };
     const moduleRef = await Test.createTestingModule({
-      imports: [AppModule.forEnv(config)],
+      imports: [AppModule.forEnv(config, { publisher })],
     }).compile();
     app = moduleRef.createNestApplication();
     configureApp(app, { title: 'catalog', description: 'test', docs: false });
@@ -282,6 +295,36 @@ describe('catalog service (Postgres via Testcontainers)', () => {
 
       // Now visible to viewers.
       await asViewer(`/titles/${id}`).expect(200);
+
+      // Announced for cache invalidation, re-embedding and notifications...
+      expect(publisher.ofType('TitlePublished').at(-1)?.data).toMatchObject({
+        titleId: id,
+        slug: 'lifecycle-movie',
+        publishedBy: editor.userId,
+      });
+      // ...and first on the "New releases" rail.
+      const rails = await asViewer('/collections?device=WEB').expect(200);
+      const newReleases = (rails.body as { slug: string; titleIds: string[] }[]).find(
+        (rail) => rail.slug === 'new-releases',
+      );
+      expect(newReleases?.titleIds[0]).toBe(id);
+    });
+
+    it('lets a reviewer send a title back to enrichment', async () => {
+      const created = await api()
+        .post('/titles')
+        .set('x-internal-token', editorToken)
+        .send({ ...movie, name: 'Loop Movie' })
+        .expect(201);
+      const status = (to: string) =>
+        api()
+          .post(`/titles/${created.body.id as string}/status`)
+          .set('x-internal-token', editorToken)
+          .send({ status: to });
+      await status('ENRICHING').expect(201);
+      await status('IN_REVIEW').expect(201);
+      await status('ENRICHING').expect(201);
+      await status('REJECTED').expect(201);
     });
 
     it('returns 404 when updating a missing title', async () => {
@@ -347,6 +390,100 @@ describe('catalog service (Postgres via Testcontainers)', () => {
         '/analytics/titles/00000000-0000-4000-8000-000000000000',
       ).expect(404);
       expect(missing.body.code).toBe('TITLE_NOT_FOUND');
+    });
+  });
+
+  describe('telemetry', () => {
+    const event = (titleId: string, extra: Partial<TelemetryEvent>): TelemetryEvent => ({
+      eventId: randomUUID(),
+      type: 'START',
+      sessionId: 's-1',
+      userId: viewer.userId,
+      titleId,
+      occurredAt: '2026-12-13T10:00:00.000Z',
+      ...extra,
+    });
+    const statsOf = (titleId: string, isoTime = '2026-12-13T10:00:00.000Z') =>
+      app.get(PrismaService).playbackDailyStats.findUnique({
+        where: { titleId_date: { titleId, date: utcDay(isoTime) } },
+      });
+
+    it('counts starts, completes, errors and averages, once per event', async () => {
+      const aggregator = app.get(TelemetryAggregator);
+      const titleId = randomUUID();
+      const first = event(titleId, { startupMs: 1000 });
+
+      expect(await aggregator.apply(first)).toBe(true);
+      await aggregator.apply(event(titleId, { startupMs: 3000 }));
+      await aggregator.apply(event(titleId, { type: 'COMPLETE' }));
+      await aggregator.apply(event(titleId, { type: 'ERROR', errorCode: 'DRM_LICENSE_FAILED' }));
+      await aggregator.apply(event(titleId, { type: 'HEARTBEAT', bitrateKbps: 3000 }));
+      await aggregator.apply(event(titleId, { type: 'BITRATE_CHANGE', bitrateKbps: 5000 }));
+      await aggregator.apply(event(titleId, { type: 'BUFFERING', bufferingMs: 900 }));
+      // Redelivered by Kafka: skipped.
+      expect(await aggregator.apply(first)).toBe(false);
+
+      expect(await statsOf(titleId)).toMatchObject({
+        starts: 2,
+        completes: 1,
+        errors: 1,
+        avgStartupMs: 2000,
+        avgBitrateKbps: 4000,
+        bitrateSamples: 2,
+      });
+      const codes = await app.get(PrismaService).playbackErrorDailyStats.findMany({
+        where: { titleId },
+      });
+      expect(codes).toMatchObject([{ errorCode: 'DRM_LICENSE_FAILED', count: 1 }]);
+    });
+
+    it('counts each event on its own UTC day', async () => {
+      const aggregator = app.get(TelemetryAggregator);
+      const titleId = randomUUID();
+      await aggregator.apply(event(titleId, { occurredAt: '2026-12-12T23:59:59.000Z' }));
+      await aggregator.apply(event(titleId, { occurredAt: '2026-12-13T00:00:01.000Z' }));
+      expect((await statsOf(titleId, '2026-12-12T23:59:59.000Z'))?.starts).toBe(1);
+      expect((await statsOf(titleId))?.starts).toBe(1);
+    });
+
+    it('raises one PlaybackError.v1 alert when the error rate spikes', async () => {
+      const aggregator = app.get(TelemetryAggregator);
+      const titleId = randomUUID();
+      const alerts = () =>
+        publisher.ofType('PlaybackError').filter((e) => e.data.titleId === titleId);
+      for (let i = 0; i < 4; i += 1) await aggregator.apply(event(titleId, {}));
+
+      await aggregator.apply(event(titleId, { type: 'ERROR', errorCode: 'MANIFEST_TIMEOUT' }));
+      expect(alerts()).toHaveLength(0); // 1 / 4 is below the 0.5 threshold
+      await aggregator.apply(event(titleId, { type: 'ERROR', errorCode: 'MANIFEST_TIMEOUT' }));
+      await aggregator.apply(event(titleId, { type: 'ERROR', errorCode: 'DRM_LICENSE_FAILED' }));
+
+      expect(alerts()).toHaveLength(1);
+      expect(alerts()[0]?.data).toMatchObject({
+        starts: 4,
+        errors: 2,
+        errorRate: 0.5,
+        threshold: 0.5,
+        topErrorCodes: [{ code: 'MANIFEST_TIMEOUT', count: 2 }],
+      });
+    });
+
+    it('classifies raw Kafka records', async () => {
+      const consumer = app.get(TelemetryConsumer);
+      const record = JSON.stringify(event(randomUUID(), {}));
+      expect(await consumer.processRecord('not json')).toBe('invalid');
+      expect(await consumer.processRecord(JSON.stringify({ type: 'START' }))).toBe('invalid');
+      expect(await consumer.processRecord(undefined)).toBe('invalid');
+      expect(await consumer.processRecord(record)).toBe('counted');
+      expect(await consumer.processRecord(record)).toBe('duplicate');
+    });
+
+    it('prunes processed ids once Kafka can no longer redeliver them', async () => {
+      const aggregator = app.get(TelemetryAggregator);
+      await aggregator.apply(event(randomUUID(), {}));
+      expect(await aggregator.pruneProcessed()).toBe(0);
+      const later = new Date(Date.now() + 9 * 86_400_000);
+      expect(await aggregator.pruneProcessed(later)).toBeGreaterThan(0);
     });
   });
 });

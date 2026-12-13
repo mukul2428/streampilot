@@ -10,7 +10,7 @@ import { createS3Client, ManifestResolver } from './media';
 import { PlaybackController } from './playback.controller';
 import { PlaybackService } from './playback.service';
 import { createDocumentClient, ProgressRepository } from './progress.repository';
-import { LogTelemetryPublisher, TELEMETRY_PUBLISHER } from './telemetry';
+import { KafkaTelemetryPublisher, LogTelemetryPublisher, TELEMETRY_PUBLISHER } from './telemetry';
 
 export const DYNAMODB = Symbol('DYNAMODB');
 
@@ -55,7 +55,13 @@ class CoreModule {
           inject: [DownstreamClients],
           useFactory: (clients: DownstreamClients) => new ClientsLifecycle(clients),
         },
-        { provide: TELEMETRY_PUBLISHER, useClass: LogTelemetryPublisher },
+        {
+          provide: TELEMETRY_PUBLISHER,
+          useFactory: () =>
+            env.TELEMETRY_TRANSPORT === 'kafka'
+              ? KafkaTelemetryPublisher.connect(env.KAFKA_BROKERS, env.KAFKA_TOPIC)
+              : new LogTelemetryPublisher(),
+        },
       ],
       exports: [
         PLAYBACK_ENV,

@@ -1,0 +1,36 @@
+# Camunda 8 orchestration cluster (Zeebe engine + Operate + Tasklist + REST API in one process),
+# lightweight mode: H2 file database as secondary storage instead of Elasticsearch.
+# Based on the official docker-compose bundle (configuration/application-h2.yaml). See docs/adr/0009.
+camunda:
+  backup:
+    webapps:
+      enabled: false
+  system:
+    cpu-thread-count: '2'
+    io-thread-count: '2'
+  security:
+    authentication:
+      method: 'basic'
+      # The REST API requires basic auth too (the workflow service sends it).
+      unprotectedApi: false
+    authorizations:
+      enabled: false
+    initialization:
+      users:
+        - username: 'demo'
+          password: 'demo'
+          name: 'Demo User'
+          email: 'demo@streampilot.local'
+      defaultRoles.admin.users:
+        - 'demo'
+  data:
+    secondary-storage:
+      type: rdbms
+      rdbms:
+        url: jdbc:h2:file:./camunda-data/h2db
+        username: sa
+        password:
+        flushInterval: PT0.5S
+        queueSize: 1000
+  mcp:
+    enabled: false

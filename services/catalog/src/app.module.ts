@@ -1,22 +1,35 @@
 import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { createInternalTokenVerifier, InternalTokenGuard } from '@streampilot/auth';
+import { type EventPublisher } from '@streampilot/messaging';
 import { HealthModule, loggingModule } from '@streampilot/nest-kit';
 import { AnalyticsController, AnalyticsService } from './analytics';
 import { CollectionsController, CollectionsService } from './collections';
 import { CATALOG_ENV, type CatalogEnv } from './env';
+import { EVENT_PUBLISHER, eventBridgePublisher } from './events';
 import { PrismaService } from './prisma.service';
 import { TitlesController } from './titles/titles.controller';
+import { TelemetryAggregator } from './telemetry/aggregator';
+import { TelemetryConsumer } from './telemetry/consumer';
 import { TitlesService } from './titles/titles.service';
+
+/** Test seams: replace infrastructure the tests should not reach. */
+export interface CatalogOverrides {
+  publisher?: EventPublisher;
+}
 
 @Global()
 @Module({})
 class CoreModule {
-  static forEnv(env: CatalogEnv): DynamicModule {
+  static forEnv(env: CatalogEnv, overrides: CatalogOverrides): DynamicModule {
     return {
       module: CoreModule,
-      providers: [{ provide: CATALOG_ENV, useValue: env }, PrismaService],
-      exports: [CATALOG_ENV, PrismaService],
+      providers: [
+        { provide: CATALOG_ENV, useValue: env },
+        { provide: EVENT_PUBLISHER, useValue: overrides.publisher ?? eventBridgePublisher(env) },
+        PrismaService,
+      ],
+      exports: [CATALOG_ENV, EVENT_PUBLISHER, PrismaService],
     };
   }
 }
@@ -24,11 +37,11 @@ class CoreModule {
 @Module({})
 export class AppModule {
   /** The env is passed in (not read here) so tests can point the app at a test database. */
-  static forEnv(env: CatalogEnv): DynamicModule {
+  static forEnv(env: CatalogEnv, overrides: CatalogOverrides = {}): DynamicModule {
     return {
       module: AppModule,
       imports: [
-        CoreModule.forEnv(env),
+        CoreModule.forEnv(env, overrides),
         loggingModule({
           service: env.SERVICE_NAME,
           level: env.LOG_LEVEL,
@@ -46,6 +59,8 @@ export class AppModule {
         TitlesService,
         CollectionsService,
         AnalyticsService,
+        TelemetryAggregator,
+        TelemetryConsumer,
         {
           // Every route requires the BFF-signed internal token unless marked @Public().
           provide: APP_GUARD,

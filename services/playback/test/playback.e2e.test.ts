@@ -125,6 +125,8 @@ describe('playback service', () => {
       MEDIA_BUCKET: 'streampilot-media',
       MANIFEST_URL_TTL_SEC: 3600,
       TELEMETRY_TRANSPORT: 'log',
+      KAFKA_BROKERS: [],
+      KAFKA_TOPIC: 'playback.events',
     };
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule.forEnv(env)],
