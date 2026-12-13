@@ -1,0 +1,10 @@
+# Grafana loads every dashboard JSON in docker/observability/dashboards (folder "StreamPilot").
+apiVersion: 1
+providers:
+  - name: StreamPilot
+    folder: StreamPilot
+    type: file
+    disableDeletion: true
+    options:
+      path: /otel-lgtm/grafana/conf/provisioning/dashboards/streampilot
+      foldersFromFilesStructure: false
