@@ -1,3 +1,4 @@
+import './instrument';
 import { createAccessTokenVerifier } from '@streampilot/auth/core';
 import { StreamPilotApi } from './api';
 import { loadHttpEnv } from './env';

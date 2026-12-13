@@ -20,6 +20,7 @@
     "@modelcontextprotocol/server": "^2.5.0",
     "@streampilot/auth": "workspace:*",
     "@streampilot/config": "workspace:*",
+    "@streampilot/logger": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

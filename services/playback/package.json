@@ -23,6 +23,7 @@
     "@platformatic/kafka": "^2.21.0",
     "@streampilot/auth": "workspace:*",
     "@streampilot/config": "workspace:*",
+    "@streampilot/logger": "workspace:*",
     "@streampilot/nest-kit": "workspace:*",
     "@streampilot/resilience": "workspace:*",
     "class-transformer": "^0.5.1",

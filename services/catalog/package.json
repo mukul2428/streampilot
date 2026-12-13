@@ -28,6 +28,7 @@
     "@streampilot/auth": "workspace:*",
     "@streampilot/config": "workspace:*",
     "@streampilot/contracts": "workspace:*",
+    "@streampilot/logger": "workspace:*",
     "@streampilot/messaging": "workspace:*",
     "@streampilot/nest-kit": "workspace:*",
     "class-transformer": "^0.5.1",
