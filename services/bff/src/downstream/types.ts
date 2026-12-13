@@ -247,3 +247,59 @@ export interface AiModerationResult {
   }[];
   modelChecked: boolean;
 }
+
+// ---- workflow ------------------------------------------------------------------
+
+export interface WorkflowUploadTicket {
+  titleId: string;
+  slug: string;
+  objectKey: string;
+  uploadUrl: string;
+  method: 'PUT';
+  headers: Record<string, string>;
+  expiresAt: string;
+}
+
+export interface WorkflowReviewSummary {
+  taskKey: string;
+  titleId: string;
+  titleName: string;
+  createdAt: string;
+  revision: number;
+  moderationResult: string | null;
+  flagCount: number;
+  highestSeverity: string | null;
+}
+
+export interface WorkflowMetadata {
+  synopsis: string;
+  shortSynopsis: string;
+  genres: string[];
+  moods: string[];
+  tags: string[];
+  maturityRating: string;
+}
+
+export interface WorkflowReview {
+  taskKey: string;
+  processInstanceKey: string;
+  titleId: string;
+  createdAt: string;
+  revision: number;
+  maxRevisions: number;
+  current: WorkflowMetadata & {
+    name: string;
+    slug: string;
+    type: string;
+    status: string;
+    releaseYear: number | null;
+    languages: string[];
+  };
+  proposal: WorkflowMetadata | null;
+  model: string | null;
+  promptVersion: string | null;
+  confidence: number | null;
+  moderationResult: string | null;
+  flags: { code: string; severity: string; message: string; field?: string }[];
+  previousNotes: string | null;
+}

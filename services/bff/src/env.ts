@@ -1,7 +1,7 @@
-import { baseServiceEnvSchema, commaSeparatedList } from '@streampilot/config';
+import { awsEnvSchema, baseServiceEnvSchema, commaSeparatedList } from '@streampilot/config';
 import { z } from 'zod';
 
-export const bffEnvSchema = baseServiceEnvSchema.extend({
+export const bffEnvSchema = baseServiceEnvSchema.extend(awsEnvSchema.shape).extend({
   OIDC_ISSUER_URL: z.url(),
   OIDC_AUDIENCE: z.string().min(1),
   CORS_ORIGINS: commaSeparatedList.default([]),
@@ -10,6 +10,9 @@ export const bffEnvSchema = baseServiceEnvSchema.extend({
   ENTITLEMENT_URL: z.url(),
   PLAYBACK_URL: z.url(),
   AI_URL: z.url(),
+  WORKFLOW_URL: z.url(),
+  /** TitlePublished.v1 arrives here; the BFF drops cached pages that show the title. */
+  BFF_EVENTS_QUEUE_URL: z.url().optional(),
   INTERNAL_TOKEN_SECRET: z.string().min(32),
   GRAPHQL_MAX_DEPTH: z.coerce.number().int().min(2).max(20).default(8),
   GRAPHQL_MAX_COMPLEXITY: z.coerce.number().int().min(10).max(100_000).default(5000),

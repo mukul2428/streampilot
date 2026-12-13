@@ -146,10 +146,96 @@ const COLLECTIONS = [
   },
 ];
 
+const METADATA = {
+  synopsis: 'A crew robs a vault.',
+  shortSynopsis: 'A heist.',
+  genres: ['Thriller'],
+  moods: ['tense'],
+  tags: ['heist'],
+  maturityRating: 'UA13',
+};
+
+function workflowHandler(call: Call): Reply {
+  if (call.method === 'POST' && call.path === '/uploads') {
+    return {
+      status: 201,
+      body: {
+        titleId: titleId(90),
+        slug: 'new-film',
+        objectKey: `uploads/${titleId(90)}/cut.mp4`,
+        uploadUrl: 'http://s3.test/put',
+        method: 'PUT',
+        headers: { 'content-type': 'video/mp4', 'x-amz-meta-uploaded-by': USER_ID },
+        expiresAt: '2026-12-13T12:00:00Z',
+      },
+    };
+  }
+  if (call.path === '/reviews') {
+    return {
+      body: [
+        {
+          taskKey: '2251799813685400',
+          titleId: titleId(90),
+          titleName: 'New Film',
+          createdAt: '2026-12-13T10:00:00Z',
+          revision: 0,
+          moderationResult: 'NEEDS_ATTENTION',
+          flagCount: 1,
+          highestSeverity: null,
+        },
+      ],
+    };
+  }
+  if (call.path === '/reviews/2251799813685400') {
+    return {
+      body: {
+        taskKey: '2251799813685400',
+        processInstanceKey: '1',
+        titleId: titleId(90),
+        createdAt: '2026-12-13T10:00:00Z',
+        revision: 0,
+        maxRevisions: 2,
+        current: {
+          ...METADATA,
+          name: 'New Film',
+          slug: 'new-film',
+          type: 'MOVIE',
+          status: 'IN_REVIEW',
+          releaseYear: null,
+          languages: [],
+        },
+        proposal: METADATA,
+        model: 'qwen3:4b-instruct',
+        promptVersion: 'metadata.v2',
+        confidence: 0.9,
+        moderationResult: 'NEEDS_ATTENTION',
+        flags: [{ code: 'VIOLENCE', severity: 'MEDIUM', message: 'Violent synopsis' }],
+        previousNotes: null,
+      },
+    };
+  }
+  if (call.path === '/reviews/2251799813685400/decision') {
+    return {
+      body: { taskKey: '2251799813685400', decision: (call.body as { decision: string }).decision },
+    };
+  }
+  return { status: 404, body: { statusCode: 404, code: 'REVIEW_NOT_FOUND', message: 'gone' } };
+}
+
 function catalogHandler(call: Call): Reply {
   if (call.path === '/collections') {
     const device = call.query.get('device');
     return { body: COLLECTIONS.filter((c) => c.deviceTargets.includes(device ?? '')) };
+  }
+  if (call.path === '/titles' && call.query.get('status')) {
+    const status = call.query.get('status');
+    const items =
+      status === 'IN_REVIEW'
+        ? [{ ...catalogTitle(90), status, updatedAt: '2026-12-13T10:00:00Z' }]
+        : status === 'DRAFT'
+          ? [{ ...catalogTitle(91), status, updatedAt: '2026-12-13T11:00:00Z' }]
+          : [];
+    return { body: { items, nextCursor: null } };
   }
   if (call.path === '/titles') {
     const ids = (call.query.get('ids') ?? '').split(',');
@@ -462,6 +548,7 @@ describe('BFF GraphQL', () => {
   let entitlement: Stub;
   let playback: Stub;
   let ai: Stub;
+  let workflow: Stub;
   let signingKey: CryptoKey;
   let token: string;
 
@@ -485,7 +572,7 @@ describe('BFF GraphQL', () => {
   };
 
   const resetCalls = () => {
-    for (const stub of [catalog, entitlement, playback, ai]) stub.calls.length = 0;
+    for (const stub of [catalog, entitlement, playback, ai, workflow]) stub.calls.length = 0;
     ai.handler = aiHandler;
   };
 
@@ -495,11 +582,12 @@ describe('BFF GraphQL', () => {
     // The client does not queue commands while offline, so wait for the connection.
     if (redis.status !== 'ready') await new Promise((resolve) => redis.once('ready', resolve));
 
-    [catalog, entitlement, playback, ai] = await Promise.all([
+    [catalog, entitlement, playback, ai, workflow] = await Promise.all([
       startStub(catalogHandler),
       startStub(entitlementHandler),
       startStub(playbackHandler),
       startStub(aiHandler),
+      startStub(workflowHandler),
     ]);
 
     const { publicKey, privateKey } = await generateKeyPair('RS256');
@@ -524,6 +612,7 @@ describe('BFF GraphQL', () => {
       ENTITLEMENT_URL: entitlement.url,
       PLAYBACK_URL: playback.url,
       AI_URL: ai.url,
+      WORKFLOW_URL: workflow.url,
       INTERNAL_TOKEN_SECRET: SECRET,
       GRAPHQL_MAX_DEPTH: '6',
       GRAPHQL_MAX_COMPLEXITY: '3000',
@@ -535,7 +624,7 @@ describe('BFF GraphQL', () => {
 
   afterAll(async () => {
     await app.close();
-    await Promise.all([catalog.close(), entitlement.close(), playback.close(), ai.close()]);
+    await Promise.all([catalog, entitlement, playback, ai, workflow].map((stub) => stub.close()));
     await redisContainer.stop();
   });
 
@@ -926,6 +1015,94 @@ describe('BFF GraphQL', () => {
       expect(threads.body.data.copilotThread.pendingActions).toEqual([
         { tool: 'update_title_tags', argsJson: '{"add":["heist"]}' },
       ]);
+    });
+
+    it('starts an upload, lists the pipeline and the review queue', async () => {
+      const res = await asEditor(
+        `mutation($input: StartUploadInput!) {
+          startUpload(input: $input) { titleId uploadUrl method headers { name value } }
+        }`,
+        {
+          input: {
+            type: 'MOVIE',
+            name: 'New Film',
+            description: 'A brief that is long enough to send.',
+            fileName: 'cut.mp4',
+            contentType: 'video/mp4',
+            sizeBytes: 1024,
+          },
+        },
+      ).expect(200);
+      expect(res.body.data.startUpload).toEqual({
+        titleId: titleId(90),
+        uploadUrl: 'http://s3.test/put',
+        method: 'PUT',
+        headers: [
+          { name: 'content-type', value: 'video/mp4' },
+          { name: 'x-amz-meta-uploaded-by', value: USER_ID },
+        ],
+      });
+      expect(workflow.calls[0]?.body).toMatchObject({ name: 'New Film', sizeBytes: 1024 });
+      expect(workflow.calls[0]?.headers['x-internal-token']).toBeDefined();
+
+      const lists = await asEditor(`{
+        pipelineTitles { id status updatedAt }
+        reviewQueue { taskKey titleName revision moderationResult flagCount highestSeverity }
+      }`).expect(200);
+      expect(lists.body.data.pipelineTitles).toEqual([
+        { id: titleId(91), status: 'DRAFT', updatedAt: '2026-12-13T11:00:00Z' },
+        { id: titleId(90), status: 'IN_REVIEW', updatedAt: '2026-12-13T10:00:00Z' },
+      ]);
+      expect(lists.body.data.reviewQueue).toEqual([
+        {
+          taskKey: '2251799813685400',
+          titleName: 'New Film',
+          revision: 0,
+          moderationResult: 'NEEDS_ATTENTION',
+          flagCount: 1,
+          highestSeverity: null,
+        },
+      ]);
+    });
+
+    it('shows a review and passes the decision through', async () => {
+      const res = await asEditor(`{
+        review(taskKey: "2251799813685400") {
+          revision maxRevisions confidence previousNotes
+          current { status maturityRating releaseYear }
+          proposal { genres }
+          flags { code severity }
+        }
+      }`).expect(200);
+      expect(res.body.data.review).toEqual({
+        revision: 0,
+        maxRevisions: 2,
+        confidence: 0.9,
+        previousNotes: null,
+        current: { status: 'IN_REVIEW', maturityRating: 'UA13', releaseYear: null },
+        proposal: { genres: ['Thriller'] },
+        flags: [{ code: 'VIOLENCE', severity: 'MEDIUM' }],
+      });
+
+      const decided = await asEditor(
+        `mutation($input: DecideReviewInput!) { decideReview(input: $input) { taskKey decision } }`,
+        {
+          input: {
+            taskKey: '2251799813685400',
+            decision: 'APPROVE',
+            metadata: { genres: ['Crime'] },
+          },
+        },
+      ).expect(200);
+      expect(decided.body.data.decideReview).toEqual({
+        taskKey: '2251799813685400',
+        decision: 'APPROVE',
+      });
+      const call = workflow.calls.find((c) => c.path.endsWith('/decision'));
+      expect(call?.body).toEqual({ decision: 'APPROVE', metadata: { genres: ['Crime'] } });
+
+      const missing = await asEditor('{ review(taskKey: "1") { taskKey } }').expect(200);
+      expect(missing.body.errors[0].extensions.code).toBe('REVIEW_NOT_FOUND');
     });
 
     it('enriches and moderates titles', async () => {

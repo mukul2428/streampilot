@@ -20,6 +20,8 @@ import { formatError } from './graphql/errors';
 import { complexityLimitPlugin, depthLimitRule } from './graphql/limits';
 import { OpsResolver } from './graphql/ops.resolver';
 import { PlaybackResolver, UserResolver } from './graphql/user.resolver';
+import { WorkflowResolver } from './graphql/workflow.resolver';
+import { PublishEventsConsumer } from './publish-events';
 import { DOWNSTREAM, REDIS, RESPONSE_CACHE } from './tokens';
 
 /** Seams for tests: a local key set instead of Keycloak, a test Redis. */
@@ -66,6 +68,7 @@ export class AppModule {
       entitlement: env.ENTITLEMENT_URL,
       playback: env.PLAYBACK_URL,
       ai: env.AI_URL,
+      workflow: env.WORKFLOW_URL,
     });
     const redis = overrides.redis ?? createRedis(env.REDIS_URL);
     const verifier =
@@ -108,6 +111,24 @@ export class AppModule {
         UserResolver,
         PlaybackResolver,
         OpsResolver,
+        WorkflowResolver,
+        ...(env.BFF_EVENTS_QUEUE_URL
+          ? [
+              {
+                provide: PublishEventsConsumer,
+                inject: [RESPONSE_CACHE],
+                useFactory: (cache: ResponseCache) =>
+                  new PublishEventsConsumer(
+                    env.BFF_EVENTS_QUEUE_URL ?? '',
+                    {
+                      region: env.AWS_REGION,
+                      ...(env.AWS_ENDPOINT_URL ? { endpoint: env.AWS_ENDPOINT_URL } : {}),
+                    },
+                    cache,
+                  ),
+              },
+            ]
+          : []),
         {
           // Every operation needs a valid user access token; health checks are @Public().
           provide: APP_GUARD,

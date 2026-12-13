@@ -23,6 +23,9 @@ import {
   type PlaybackHeartbeat,
   type PlaybackProgress,
   type PlaybackSession,
+  type WorkflowReview,
+  type WorkflowReviewSummary,
+  type WorkflowUploadTicket,
 } from './types';
 
 const auth = (token: string) => ({ headers: { [INTERNAL_TOKEN_HEADER]: token } });
@@ -61,8 +64,15 @@ export class Downstream {
   private readonly playback: HttpClient;
   private readonly ai: HttpClient;
   private readonly aiAgents: HttpClient;
+  private readonly workflow: HttpClient;
 
-  constructor(urls: { catalog: string; entitlement: string; playback: string; ai: string }) {
+  constructor(urls: {
+    catalog: string;
+    entitlement: string;
+    playback: string;
+    ai: string;
+    workflow: string;
+  }) {
     this.catalog = clientFor('catalog', urls.catalog, this.logger);
     this.entitlement = clientFor('entitlement', urls.entitlement, this.logger);
     this.playback = clientFor('playback', urls.playback, this.logger);
@@ -74,6 +84,11 @@ export class Downstream {
     this.aiAgents = clientFor('ai-agents', urls.ai, this.logger, {
       timeoutMs: 180_000,
       retries: 0,
+    });
+    // Review queue reads join Camunda tasks with the catalog: a little slower than a lookup.
+    this.workflow = clientFor('workflow', urls.workflow, this.logger, {
+      timeoutMs: 5_000,
+      retries: 1,
     });
   }
 
@@ -248,7 +263,36 @@ export class Downstream {
     return this.aiAgents.post(`/moderate/${enc(titleId)}`, {}, auth(token));
   }
 
+  /** Titles in one status (editors only), for the upload pipeline view. */
+  titlesByStatus(status: string, limit: number, token: string): Promise<CatalogTitlePage> {
+    return this.catalog.get(`/titles`, { query: { status, limit }, ...auth(token) });
+  }
+
+  // ---- workflow ------------------------------------------------------------
+
+  /** Not retried: it creates a draft title. */
+  startUpload(body: Record<string, unknown>, token: string): Promise<WorkflowUploadTicket> {
+    return this.workflow.post(`/uploads`, body, auth(token));
+  }
+
+  reviews(token: string): Promise<WorkflowReviewSummary[]> {
+    return this.workflow.get(`/reviews`, auth(token));
+  }
+
+  review(taskKey: string, token: string): Promise<WorkflowReview> {
+    return this.workflow.get(`/reviews/${enc(taskKey)}`, auth(token));
+  }
+
+  decideReview(
+    taskKey: string,
+    body: Record<string, unknown>,
+    token: string,
+  ): Promise<{ taskKey: string; decision: string }> {
+    return this.workflow.post(`/reviews/${enc(taskKey)}/decision`, body, auth(token));
+  }
+
   shutdown(): void {
+    this.workflow.shutdown();
     this.aiAgents.shutdown();
     this.ai.shutdown();
     this.catalog.shutdown();

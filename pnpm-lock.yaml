@@ -741,6 +741,9 @@ importers:
       '@as-integrations/express5':
         specifier: ^1.1.2
         version: 1.1.2(@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1))
+      '@aws-sdk/client-sqs':
+        specifier: ^3.1189.0
+        version: 3.1189.0
       '@nestjs/apollo':
         specifier: ^14.2.2
         version: 14.2.2(@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1))(@as-integrations/express5@1.1.2(@apollo/server@5.5.4(graphql@16.15.0)(supports-color@8.1.1))(express@5.3.0(supports-color@8.1.1)))(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@nestjs/graphql@14.2.2(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(class-transformer@0.5.1)(class-validator@0.15.1)(graphql@16.15.0)(reflect-metadata@0.2.2)(typescript@6.0.3))(graphql@16.15.0)
@@ -765,6 +768,12 @@ importers:
       '@streampilot/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@streampilot/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@streampilot/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
       '@streampilot/nest-kit':
         specifier: workspace:*
         version: link:../../packages/nest-kit
