@@ -58,9 +58,21 @@ export function approvedPatch(variables: Partial<ProcessVariables>): TitlePatch 
   const source = { ...variables.proposal, ...variables.metadata };
   const patch: Record<string, unknown> = {};
   for (const field of APPROVABLE) {
-    if (source[field] !== undefined) patch[field] = source[field];
+    const value = source[field];
+    if (value !== undefined) patch[field] = Array.isArray(value) ? unique(value) : value;
   }
   return patch;
+}
+
+/** Drop repeats from an edited list, ignoring case: ['Heist', 'heist'] -> ['Heist']. */
+function unique(values: unknown[]): unknown[] {
+  const seen = new Set<string>();
+  return values.filter((value) => {
+    const key = String(value).trim().toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export interface HandlerDeps {

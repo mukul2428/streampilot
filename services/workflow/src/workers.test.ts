@@ -92,6 +92,11 @@ describe('approvedPatch', () => {
       maturityRating: 'UA13',
     });
   });
+
+  it('drops repeated list entries, ignoring case', () => {
+    const patch = approvedPatch({ metadata: { tags: ['heist', 'city', 'Heist'] } });
+    expect(patch).toEqual({ tags: ['heist', 'city'] });
+  });
 });
 
 describe('JobHandlers', () => {
