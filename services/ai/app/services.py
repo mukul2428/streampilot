@@ -20,6 +20,10 @@ from app.copilot.service import CopilotService
 from app.copilot.tools import ToolDeps
 from app.db.database import ensure_vector_table, open_pool, register_prompts, run_migrations
 from app.guardrails.service import Guardrails
+from app.jobs.aws import aws_client
+from app.jobs.consumer import SqsJobConsumer
+from app.jobs.handlers import AiJobHandlers
+from app.jobs.publisher import EventBridgePublisher, EventPublisher
 from app.llm.cache import SemanticCache
 from app.llm.chat import Chat, ModelSet, create_models
 from app.llm.embeddings import Embedder, create_embedding_model
@@ -56,6 +60,8 @@ class Services:
     enrichment: EnrichmentWorkflow
     moderation: ModerationWorkflow
     copilot: CopilotService
+    jobs: AiJobHandlers
+    jobs_consumer: SqsJobConsumer | None
     tracer: LangfuseTracer | None = None
 
     async def close(self) -> None:
@@ -85,8 +91,14 @@ async def open_checkpoint_pool(database_url: str) -> AsyncConnectionPool:
     return pool
 
 
-async def build_services(settings: Settings, *, models: object = USE_SETTINGS) -> Services:
-    """Connect, migrate and wire everything. Fails fast on a bad configuration."""
+async def build_services(
+    settings: Settings,
+    *,
+    models: object = USE_SETTINGS,
+    publisher: EventPublisher | None = None,
+) -> Services:
+    """Connect, migrate and wire everything. Fails fast on a bad configuration.
+    Tests pass scripted `models` and an in-memory `publisher`."""
     # Build the models first: a configuration error should not leave a pool open.
     embedding_model = create_embedding_model(settings)
     model_set = create_models(settings) if models is USE_SETTINGS else models
@@ -157,6 +169,21 @@ async def build_services(settings: Settings, *, models: object = USE_SETTINGS) -
         if chat.available
         else None
     )
+    backfill = Backfiller(catalog, embedder, store)
+    jobs = AiJobHandlers(
+        pool,
+        catalog,
+        chat,
+        enrichment,
+        moderation,
+        backfill,
+        publisher or EventBridgePublisher(settings.event_bus_name, aws_client("events", settings)),
+    )
+    jobs_consumer = (
+        SqsJobConsumer(str(settings.ai_jobs_queue_url), jobs, aws_client("sqs", settings))
+        if settings.ai_jobs_queue_url is not None
+        else None
+    )
     return Services(
         settings=settings,
         pool=pool,
@@ -168,12 +195,14 @@ async def build_services(settings: Settings, *, models: object = USE_SETTINGS) -
         chat=chat,
         store=store,
         search=search,
-        backfill=Backfiller(catalog, embedder, store),
+        backfill=backfill,
         catalog=catalog,
         guidelines=guidelines,
         guardrails=guardrails,
         enrichment=enrichment,
         moderation=moderation,
         copilot=CopilotService(pool, chat, graph),
+        jobs=jobs,
+        jobs_consumer=jobs_consumer,
         tracer=tracer,
     )

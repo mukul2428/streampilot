@@ -49,6 +49,15 @@ class Settings(BaseSettings):
 
     aws_region: str = "us-east-1"
     aws_endpoint_url: AnyHttpUrl | None = None
+
+    # Jobs from the content-approval workflow (enrichment, moderation) and TitlePublished
+    # re-embedding arrive on this SQS queue; results go to the EventBridge bus. Unset: no jobs.
+    ai_jobs_queue_url: AnyHttpUrl | None = None
+    event_bus_name: str = "streampilot"
+    # Static keys for LocalStack only. On AWS leave them unset: the task role is used.
+    aws_access_key_id: str | None = None
+    aws_secret_access_key: SecretStr | None = None
+
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
 

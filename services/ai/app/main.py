@@ -12,6 +12,7 @@ from app.api.routes import api, health
 from app.clients.catalog import CatalogUnavailableError
 from app.config import Settings, get_settings
 from app.errors import install_error_handlers
+from app.jobs.publisher import EventPublisher
 from app.log_config import configure_logging
 from app.services import USE_SETTINGS, Services, build_services
 
@@ -50,16 +51,27 @@ async def startup_tasks(services: Services, *, backfill: bool) -> None:
         await backfill_when_catalog_is_up(services)
 
 
-def create_app(settings: Settings | None = None, *, models: object = USE_SETTINGS) -> FastAPI:
-    """`models` lets tests pass scripted chat models instead of the configured provider."""
+def create_app(
+    settings: Settings | None = None,
+    *,
+    models: object = USE_SETTINGS,
+    publisher: EventPublisher | None = None,
+) -> FastAPI:
+    """`models` and `publisher` let tests pass scripted chat models and an in-memory bus."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         config = settings or get_settings()
         configure_logging(config.service_name, config.log_level)
-        services = await build_services(config, models=models)
+        services = await build_services(config, models=models, publisher=publisher)
         app.state.services = services
         task = asyncio.create_task(startup_tasks(services, backfill=config.embed_backfill_on_start))
+        # Enrichment/moderation jobs from the content-approval workflow, when configured.
+        jobs = (
+            asyncio.create_task(services.jobs_consumer.run_forever())
+            if services.jobs_consumer is not None
+            else None
+        )
         log.info(
             "ai_service_started",
             embedding_model=services.embedder.model_id,
@@ -68,9 +80,11 @@ def create_app(settings: Settings | None = None, *, models: object = USE_SETTING
         try:
             yield
         finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            for background in (task, jobs):
+                if background is not None:
+                    background.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await background
             await services.close()
 
     app = FastAPI(

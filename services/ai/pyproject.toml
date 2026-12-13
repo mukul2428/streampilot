@@ -32,6 +32,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "boto3-stubs[bedrock-runtime]>=1.44.23",
+    "jsonschema>=4.25",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
@@ -39,6 +40,7 @@ dev = [
     "respx>=0.23.1",
     "ruff>=0.17.7",
     "testcontainers[postgres]>=4.15",
+    "types-jsonschema>=4.26.0.20261006",
 ]
 
 [tool.uv]

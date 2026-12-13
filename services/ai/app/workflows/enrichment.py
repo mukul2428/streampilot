@@ -42,7 +42,7 @@ from app.workflows.vocabulary import (
 
 log = structlog.get_logger(__name__)
 
-GENERATE_PROMPT = load_prompt("metadata", "v1")
+GENERATE_PROMPT = load_prompt("metadata", "v2")
 SELF_CHECK_PROMPT = load_prompt("metadata_self_check", "v1")
 MAX_ATTEMPTS = 2
 
@@ -101,6 +101,7 @@ class SelfCheck(BaseModel):
 class EnrichmentState(TypedDict, total=False):
     title: dict[str, Any]
     requested_by: str
+    reviewer_notes: str | None
     guidelines: list[dict[str, str]]
     examples: list[dict[str, Any]]
     raw: str
@@ -138,10 +139,18 @@ class EnrichmentWorkflow:
         self._search = search
         self._graph = self._build()
 
-    async def run(self, title: dict[str, Any], *, requested_by: str) -> EnrichmentResult:
+    async def run(
+        self, title: dict[str, Any], *, requested_by: str, reviewer_notes: str | None = None
+    ) -> EnrichmentResult:
+        """`reviewer_notes`: an editor's reasons for sending the last proposal back."""
         self._chat.require()
         state: EnrichmentState = await self._graph.ainvoke(
-            {"title": title, "requested_by": requested_by, "attempts": 0}
+            {
+                "title": title,
+                "requested_by": requested_by,
+                "reviewer_notes": reviewer_notes,
+                "attempts": 0,
+            }
         )
         if "proposal_id" not in state:
             raise EnrichmentFailedError(
@@ -197,7 +206,10 @@ class EnrichmentWorkflow:
                 "maturityRating",
             )
         }
-        user = json.dumps({"title": facts, "guidelines": state.get("guidelines", [])})
+        payload: dict[str, Any] = {"title": facts, "guidelines": state.get("guidelines", [])}
+        if state.get("reviewer_notes"):
+            payload["reviewerNotes"] = state["reviewer_notes"]
+        user = json.dumps(payload)
         if state.get("errors"):
             user += f"\n\nYour previous answer was invalid: {state['errors']}\nFix these problems."
         reply = await self._chat.complete(

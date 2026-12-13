@@ -7,6 +7,7 @@ Running it twice in a row embeds nothing the second time.
 
 import asyncio
 from dataclasses import dataclass
+from typing import Any
 
 import structlog
 
@@ -65,6 +66,15 @@ class Backfiller:
         report = BackfillReport(len(seen), embedded, len(seen) - embedded, removed)
         log.info("backfill_done", **report.__dict__)
         return report
+
+    async def embed_title(self, item: dict[str, Any]) -> bool:
+        """Embed one title as soon as it is published (TitlePublished.v1), without waiting for
+        the next backfill. Returns False when the title is not searchable."""
+        if item.get("type") not in SEARCHABLE_TYPES or item.get("status") != "PUBLISHED":
+            return False
+        document = build_document(CatalogTitle.from_api(item), self._embedder.model_id)
+        await self._embed([document])
+        return True
 
     async def _embed(self, batch: list[TitleDocument]) -> None:
         vectors = await self._embedder.documents([doc.content for doc in batch], agent="backfill")
