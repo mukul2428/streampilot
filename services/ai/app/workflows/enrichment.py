@@ -23,7 +23,7 @@ import structlog
 from langgraph.graph import END, START, StateGraph
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, ValidationInfo, field_validator
 
 from app.llm.chat import Chat
 from app.prompts import load_prompt
@@ -58,6 +58,16 @@ class MetadataProposal(BaseModel):
     maturity_rating: Rating
     rating_rule: str = Field(min_length=3, max_length=300, description="The rating rule relied on")
     note: str = Field(min_length=3, max_length=400, description="Which facts were used")
+
+    @field_validator("rating_rule", "note", mode="before")
+    @classmethod
+    def shorten_explanations(cls, value: object, info: ValidationInfo) -> object:
+        """These explain the proposal to the editor and are never published. A small model
+        often writes too much here; cut it short rather than throw away a valid proposal."""
+        limit = 300 if info.field_name == "rating_rule" else 400
+        if isinstance(value, str) and len(value) > limit:
+            return value[: limit - 1].rstrip() + "…"
+        return value
 
     @field_validator("genres")
     @classmethod

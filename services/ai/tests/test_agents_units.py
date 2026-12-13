@@ -222,6 +222,15 @@ def test_metadata_proposal_enforces_the_style_guide() -> None:
             MetadataProposal.model_validate({**VALID_PROPOSAL, **bad})
 
 
+def test_long_explanations_are_shortened_not_rejected() -> None:
+    proposal = MetadataProposal.model_validate(
+        {**VALID_PROPOSAL, "note": "facts " * 100, "rating_rule": "rule " * 100}
+    )
+    assert len(proposal.note) == 400
+    assert proposal.note.endswith("…")
+    assert len(proposal.rating_rule) <= 300
+
+
 # ----- semantic cache -----------------------------------------------------------------------
 
 
