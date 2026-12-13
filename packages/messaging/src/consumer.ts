@@ -4,7 +4,8 @@ import {
   type SQSClient,
   type Message,
 } from '@aws-sdk/client-sqs';
-import { parseEvent, type StreamPilotEvent } from '@streampilot/contracts';
+import { eventKeyOf, parseEvent, type StreamPilotEvent } from '@streampilot/contracts';
+import { inConsumerSpan } from './tracing';
 
 export type EventHandler = (event: StreamPilotEvent) => Promise<void>;
 
@@ -115,7 +116,19 @@ export class SqsEventConsumer {
     }
 
     try {
-      await this.options.handler(event);
+      // Continues the producer's trace (the envelope's traceparent) across the queue.
+      await inConsumerSpan(
+        `process ${eventKeyOf(event)}`,
+        event.traceparent,
+        {
+          'messaging.system': 'aws_sqs',
+          'messaging.operation.type': 'process',
+          'messaging.destination.name': this.options.queueUrl.split('/').pop() ?? '',
+          'messaging.message.id': event.id,
+          'messaging.sqs.receive_count': receiveCount,
+        },
+        () => this.options.handler(event),
+      );
     } catch (error) {
       this.logger.warn(
         { err: error, eventId: event.id, type: event.type, receiveCount },
