@@ -10,7 +10,13 @@ import { createS3Client, ManifestResolver } from './media';
 import { PlaybackController } from './playback.controller';
 import { PlaybackService } from './playback.service';
 import { createDocumentClient, ProgressRepository } from './progress.repository';
-import { KafkaTelemetryPublisher, LogTelemetryPublisher, TELEMETRY_PUBLISHER } from './telemetry';
+import {
+  KafkaTelemetryPublisher,
+  KinesisTelemetryPublisher,
+  LogTelemetryPublisher,
+  TELEMETRY_PUBLISHER,
+  type TelemetryPublisher,
+} from './telemetry';
 
 export const DYNAMODB = Symbol('DYNAMODB');
 
@@ -57,10 +63,16 @@ class CoreModule {
         },
         {
           provide: TELEMETRY_PUBLISHER,
-          useFactory: () =>
-            env.TELEMETRY_TRANSPORT === 'kafka'
-              ? KafkaTelemetryPublisher.connect(env.KAFKA_BROKERS, env.KAFKA_TOPIC)
-              : new LogTelemetryPublisher(),
+          useFactory: (): TelemetryPublisher => {
+            switch (env.TELEMETRY_TRANSPORT) {
+              case 'kafka':
+                return KafkaTelemetryPublisher.connect(env.KAFKA_BROKERS, env.KAFKA_TOPIC);
+              case 'kinesis':
+                return KinesisTelemetryPublisher.connect(env.KINESIS_STREAM_NAME, aws);
+              case 'log':
+                return new LogTelemetryPublisher();
+            }
+          },
         },
       ],
       exports: [

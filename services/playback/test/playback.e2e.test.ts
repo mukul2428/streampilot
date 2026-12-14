@@ -127,6 +127,7 @@ describe('playback service', () => {
       TELEMETRY_TRANSPORT: 'log',
       KAFKA_BROKERS: [],
       KAFKA_TOPIC: 'playback.events',
+      KINESIS_STREAM_NAME: 'playback-events',
     };
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule.forEnv(env)],
