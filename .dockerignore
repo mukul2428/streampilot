@@ -1,0 +1,21 @@
+# Keep the build context small and free of secrets and local state.
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/.turbo
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+.git
+.github
+# Only the editorial guidelines (read by the AI service) go into an image.
+docs/*
+!docs/editorial-guidelines
+infra/cdk.out
