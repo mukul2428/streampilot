@@ -1,0 +1,31 @@
+{
+  "name": "@streampilot/infra",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AWS CDK app: network, data, events, auth, compute, observability and deployment stacks",
+  "scripts": {
+    "synth": "cdk synth --quiet",
+    "diff": "cdk diff",
+    "deploy": "cdk deploy --all --require-approval broadening",
+    "destroy": "cdk destroy --all",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "jest --coverage"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.279.0",
+    "constructs": "^10.8.1"
+  },
+  "devDependencies": {
+    "@streampilot/config": "workspace:*",
+    "@streampilot/on-upload": "workspace:*",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.0",
+    "aws-cdk": "2.1150.0",
+    "eslint": "^10.17.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3"
+  }
+}
