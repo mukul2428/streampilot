@@ -1,4 +1,11 @@
-import { Duration, RemovalPolicy, SecretValue, Stack, type StackProps } from 'aws-cdk-lib';
+import {
+  CfnOutput,
+  Duration,
+  RemovalPolicy,
+  SecretValue,
+  Stack,
+  type StackProps,
+} from 'aws-cdk-lib';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import type { Construct } from 'constructs';
@@ -110,6 +117,11 @@ export class AuthStack extends Stack {
       secretStringValue: this.opsClient.userPoolClientSecret,
       removalPolicy: RemovalPolicy.DESTROY,
     });
+
+    // For creating users (docs/aws-deployment.md) and configuring MCP clients.
+    new CfnOutput(this, 'UserPoolId', { value: this.userPool.userPoolId });
+    new CfnOutput(this, 'IssuerUrl', { value: this.issuerUrl });
+    new CfnOutput(this, 'McpClientId', { value: this.mcpClient.userPoolClientId });
   }
 
   /**

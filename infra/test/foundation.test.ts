@@ -250,6 +250,10 @@ describe('auth (Cognito)', () => {
     });
   });
 
+  it('outputs what creating users and MCP clients need', () => {
+    for (const name of ['UserPoolId', 'IssuerUrl', 'McpClientId']) auth.hasOutput(name, {});
+  });
+
   it('adds Google sign-in only when configured', () => {
     auth.resourceCountIs('AWS::Cognito::UserPoolIdentityProvider', 0);
     const withGoogle = synth({
