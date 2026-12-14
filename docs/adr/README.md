@@ -12,6 +12,7 @@
 | [0008](0008-agents-copilot-and-mcp.md)                       | Agents, copilot and MCP: local LLM, LangGraph, transports     | accepted |
 | [0009](0009-content-approval-workflow-and-telemetry.md)      | Content approval on Camunda 8, ingestion and telemetry        | accepted |
 | [0010](0010-observability-stack-and-evals.md)                | Observability on OpenTelemetry + LGTM; evals with own metrics | accepted |
+| [0011](0011-aws-deployment-with-cdk.md)                      | AWS on CDK and ECS Fargate; synthesized, deployed by hand     | accepted |
 
 Planned (spec section 12): pgvector vs OpenSearch, Camunda vs Step Functions,
-Python for AI, Fargate vs EKS.
+Python for AI. (Fargate vs EKS is decided in 0011.)
