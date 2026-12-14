@@ -28,6 +28,6 @@ export const proxy = auth((request) => {
 });
 
 export const config = {
-  // Everything except Auth.js's own routes and static assets.
-  matcher: ['/((?!api/auth|_next/static|_next/image|favicon.ico).*)'],
+  // Everything except Auth.js's own routes, the health check and static assets.
+  matcher: ['/((?!api/auth|api/health|_next/static|_next/image|favicon.ico).*)'],
 };
