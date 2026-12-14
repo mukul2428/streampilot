@@ -218,6 +218,9 @@ importers:
 
   apps/ops:
     dependencies:
+      '@streampilot/logger':
+        specifier: workspace:*
+        version: link:../../packages/logger
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -291,6 +294,9 @@ importers:
       '@apollo/client-integration-nextjs':
         specifier: ^0.14.5
         version: 0.14.5(@apollo/client@4.3.11(graphql-ws@6.4.2(graphql@16.15.0)(ws@8.23.0))(graphql@16.15.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rxjs@7.8.2))(@types/react@19.3.3)(graphql@16.15.0)(next@16.5.1(@babel/core@7.29.17(supports-color@8.1.1))(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rxjs@7.8.2)
+      '@streampilot/logger':
+        specifier: workspace:*
+        version: link:../../packages/logger
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
