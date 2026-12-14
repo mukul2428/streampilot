@@ -17,6 +17,11 @@ LlmProvider = Literal["ollama", "bedrock", "openai", "anthropic", "fake"]
 EmbeddingProvider = Literal["bedrock", "openai", "local", "fake"]
 
 
+def _repo_guidelines_dir() -> Path:
+    """docs/editorial-guidelines in a checkout of the repo (images set GUIDELINES_DIR instead)."""
+    return Path(__file__).resolve().parents[3] / "docs" / "editorial-guidelines"
+
+
 class Settings(BaseSettings):
     """Every field maps to the upper-case env var of the same name, e.g. LLM_PROVIDER."""
 
@@ -90,7 +95,7 @@ class Settings(BaseSettings):
     guardrail_classifier: bool = True
 
     # Editorial guidelines used by retrieval (moderation, metadata, copilot).
-    guidelines_dir: Path = Path(__file__).resolve().parents[3] / "docs" / "editorial-guidelines"
+    guidelines_dir: Path = Field(default_factory=_repo_guidelines_dir)
 
     otel_exporter_otlp_endpoint: AnyHttpUrl | None = None
 
