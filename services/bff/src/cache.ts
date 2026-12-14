@@ -1,5 +1,23 @@
 import { Logger } from '@nestjs/common';
+import { meter } from '@streampilot/logger/telemetry';
 import { Redis } from 'ioredis';
+
+export type CacheResult = 'hit' | 'miss' | 'error';
+
+/**
+ * `streampilot.cache.requests` by result and kind of key (home, title, similar): the hit
+ * rate on the dashboard is hits / all. Errors mean Redis was unreachable and the origin
+ * answered. Created lazily, after the service's OpenTelemetry SDK is installed.
+ */
+let requests: { add(value: number, attributes: Record<string, string>): void } | undefined;
+function countRequest(key: string, result: CacheResult): void {
+  requests ??= meter('@streampilot/bff').createCounter('streampilot.cache.requests', {
+    description: 'BFF response cache lookups',
+    unit: '{request}',
+  });
+  // bff:v1:<kind>:... -> <kind>
+  requests.add(1, { 'cache.kind': key.split(':')[2] ?? 'unknown', 'cache.result': result });
+}
 
 /**
  * Read-through JSON cache on Redis. The cache is an optimisation, never a
@@ -39,8 +57,11 @@ export class ResponseCache {
 
   private async read(key: string): Promise<string | undefined> {
     try {
-      return (await this.redis.get(key)) ?? undefined;
+      const value = (await this.redis.get(key)) ?? undefined;
+      countRequest(key, value === undefined ? 'miss' : 'hit');
+      return value;
     } catch (error) {
+      countRequest(key, 'error');
       this.logger.warn({ err: error, key }, 'Cache read failed; using origin');
       return undefined;
     }

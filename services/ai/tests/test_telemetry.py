@@ -125,3 +125,28 @@ def test_log_lines_carry_the_trace_ids() -> None:
         line = add_trace_ids(None, "info", {"message": "inside"})
     assert line["trace_id"] == format(span.get_span_context().trace_id, "032x")
     assert line["span_id"] == format(span.get_span_context().span_id, "016x")
+
+
+def test_queue_depth_reports_the_queue_and_its_dead_letter_queue() -> None:
+    from app.jobs.consumer import queue_depth
+
+    url = "http://localhost:4566/000000000000/ai-jobs"
+
+    class FakeSqs:
+        def get_queue_attributes(self, QueueUrl: str, AttributeNames: list[str]) -> Any:  # noqa: N803
+            if QueueUrl == url:
+                return {
+                    "Attributes": {
+                        "ApproximateNumberOfMessages": "4",
+                        "ApproximateNumberOfMessagesNotVisible": "1",
+                    }
+                }
+            raise RuntimeError("AWS.SimpleQueueService.NonExistentQueue")
+
+    points = {
+        (p.attributes["messaging.destination.name"], p.attributes["state"]): p.value
+        for p in queue_depth(FakeSqs(), url)
+        if p.attributes is not None
+    }
+    # The DLQ could not be read, so it is left out rather than reported as empty.
+    assert points == {("ai-jobs", "visible"): 4, ("ai-jobs", "in_flight"): 1}

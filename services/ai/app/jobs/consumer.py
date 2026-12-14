@@ -7,18 +7,59 @@ up in the DLQ instead of disappearing. Jobs run one at a time: the model is the 
 """
 
 import asyncio
+from collections.abc import Iterable
 from typing import Any
 
 import structlog
+from opentelemetry.metrics import CallbackOptions, Observation
 from pydantic import ValidationError
 
 from app.jobs.events import envelope_from_body
 from app.jobs.handlers import AiJobHandlers
-from app.telemetry import consumer_span
+from app.telemetry import consumer_span, meter
 
 log = structlog.get_logger(__name__)
 
 ERROR_BACKOFF_SEC = 5
+QUEUE_DEPTH_METRIC = "streampilot.queue.messages"
+
+
+def queue_depth(client: Any, queue_url: str) -> list[Observation]:
+    """The queue's visible and in-flight messages, and its DLQ's visible ones.
+
+    Same metric and labels as the Node consumers (packages/messaging/src/queue-metrics.ts).
+    A queue that cannot be read is skipped rather than reported as empty.
+    """
+    observations: list[Observation] = []
+    for url, states in ((queue_url, ("visible", "in_flight")), (f"{queue_url}-dlq", ("visible",))):
+        try:
+            attributes = client.get_queue_attributes(
+                QueueUrl=url,
+                AttributeNames=[
+                    "ApproximateNumberOfMessages",
+                    "ApproximateNumberOfMessagesNotVisible",
+                ],
+            ).get("Attributes", {})
+        except Exception as error:
+            log.debug("queue_depth_unavailable", queue=url, error=str(error))
+            continue
+        counts = {
+            "visible": int(attributes.get("ApproximateNumberOfMessages", 0)),
+            "in_flight": int(attributes.get("ApproximateNumberOfMessagesNotVisible", 0)),
+        }
+        name = url.rsplit("/", 1)[-1]
+        observations.extend(
+            Observation(
+                counts[state],
+                {
+                    "messaging.system": "aws_sqs",
+                    "messaging.destination.name": name,
+                    "state": state,
+                },
+            )
+            for state in states
+        )
+    return observations
 
 
 class SqsJobConsumer:
@@ -35,8 +76,18 @@ class SqsJobConsumer:
         self._client = client
         self._wait = wait_time_sec
 
+    def _observe_depth(self, _: CallbackOptions) -> Iterable[Observation]:
+        return queue_depth(self._client, self._queue_url)
+
     async def run_forever(self) -> None:
         log.info("ai_jobs_consumer_started", queue=self._queue_url)
+        # Read by the metrics exporter's thread every 15 s (boto3 is synchronous; that is fine).
+        meter.create_observable_gauge(
+            QUEUE_DEPTH_METRIC,
+            callbacks=[self._observe_depth],
+            unit="{message}",
+            description="Messages in an SQS queue, by state",
+        )
         await self._handlers.prune()
         while True:
             try:

@@ -5,6 +5,7 @@ import {
   type Message,
 } from '@aws-sdk/client-sqs';
 import { eventKeyOf, parseEvent, type StreamPilotEvent } from '@streampilot/contracts';
+import { watchQueueDepth } from './queue-metrics';
 import { inConsumerSpan } from './tracing';
 
 export type EventHandler = (event: StreamPilotEvent) => Promise<void>;
@@ -52,6 +53,7 @@ export class SqsEventConsumer {
   private running = false;
   private loop: Promise<void> | undefined;
   private abort = new AbortController();
+  private unwatch: (() => void) | undefined;
 
   constructor(private readonly options: SqsEventConsumerOptions) {
     this.logger = options.logger ?? silent;
@@ -61,12 +63,14 @@ export class SqsEventConsumer {
     if (this.running) return;
     this.running = true;
     this.abort = new AbortController();
+    this.unwatch = watchQueueDepth(this.options.client, this.options.queueUrl);
     this.loop = this.run();
   }
 
   /** Stop polling and wait for the message being handled, if any. */
   async stop(): Promise<void> {
     this.running = false;
+    this.unwatch?.();
     this.abort.abort();
     await this.loop;
   }
