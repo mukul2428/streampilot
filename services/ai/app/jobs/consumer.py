@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from app.jobs.events import envelope_from_body
 from app.jobs.handlers import AiJobHandlers
+from app.telemetry import consumer_span
 
 log = structlog.get_logger(__name__)
 
@@ -63,8 +64,16 @@ class SqsJobConsumer:
             except (ValidationError, ValueError) as error:
                 log.error("ai_job_unreadable", error=str(error), receives=receives)
                 continue
+            attributes = {
+                "messaging.system": "aws_sqs",
+                "messaging.operation.type": "process",
+                "messaging.destination.name": self._queue_url.rsplit("/", 1)[-1],
+                "messaging.message.id": str(event.id),
+                "streampilot.event.type": event.key,
+            }
             try:
-                outcome = await self._handlers.handle(event)
+                with consumer_span(f"process {event.key}", event.traceparent, attributes):
+                    outcome = await self._handlers.handle(event)
             except Exception:
                 log.exception(
                     "ai_job_failed", event_id=str(event.id), type=event.key, receives=receives

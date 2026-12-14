@@ -28,6 +28,7 @@ class Envelope(BaseModel):
     source: str
     time: datetime
     correlationId: str | None = None  # noqa: N815 (contract field name)
+    traceparent: str | None = None  # W3C trace context of the request that published it
     data: dict[str, Any]
 
     @property

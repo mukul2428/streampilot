@@ -28,13 +28,14 @@ from app.llm.cache import SemanticCache
 from app.llm.chat import Chat, ModelSet, create_models
 from app.llm.embeddings import Embedder, create_embedding_model
 from app.llm.prices import PriceTable
-from app.llm.usage import LangfuseTracer, UsageRecorder
+from app.llm.usage import CallTracer, LangfuseTracer, UsageRecorder
 from app.prompts import all_prompts
 from app.rag.backfill import Backfiller
 from app.rag.explain import Explainer
 from app.rag.guidelines import GuidelineStore
 from app.rag.search import SearchService
 from app.rag.store import VectorStore
+from app.telemetry import OtelCallTracer
 from app.workflows.enrichment import EnrichmentWorkflow
 from app.workflows.moderation import ModerationWorkflow
 
@@ -124,7 +125,10 @@ async def build_services(
             settings.langfuse_secret_key.get_secret_value(),
             str(settings.langfuse_host),
         )
-    usage = UsageRecorder(pool, PriceTable(settings.model_prices_json), tracer)
+    call_tracers: list[CallTracer] = [OtelCallTracer()]
+    if tracer is not None:
+        call_tracers.append(tracer)
+    usage = UsageRecorder(pool, PriceTable(settings.model_prices_json), call_tracers)
     embedder = Embedder(embedding_model, usage)
     redis = Redis.from_url(str(settings.redis_url), socket_connect_timeout=1, socket_timeout=1)
     cache = (

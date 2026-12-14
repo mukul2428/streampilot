@@ -15,8 +15,11 @@ from app.errors import install_error_handlers
 from app.jobs.publisher import EventPublisher
 from app.log_config import configure_logging
 from app.services import USE_SETTINGS, Services, build_services
+from app.telemetry import instrument_app, setup_telemetry
 
 log = structlog.get_logger(__name__)
+
+VERSION = "0.3.0"
 
 STARTUP_BACKFILL_ATTEMPTS = 10
 
@@ -63,6 +66,10 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         config = settings or get_settings()
         configure_logging(config.service_name, config.log_level)
+        endpoint = config.otel_exporter_otlp_endpoint
+        telemetry = setup_telemetry(
+            config.service_name, VERSION, str(endpoint) if endpoint is not None else None
+        )
         services = await build_services(config, models=models, publisher=publisher)
         app.state.services = services
         task = asyncio.create_task(startup_tasks(services, backfill=config.embed_backfill_on_start))
@@ -86,16 +93,18 @@ def create_app(
                     with suppress(asyncio.CancelledError):
                         await background
             await services.close()
+            telemetry.shutdown()
 
     app = FastAPI(
         title="StreamPilot AI service",
         description="Semantic search, the ops copilot (LangGraph agents), metadata enrichment, "
         "moderation, guardrails and model-cost tracking.",
-        version="0.3.0",
+        version=VERSION,
         lifespan=lifespan,
         docs_url="/docs",
     )
     install_error_handlers(app)
+    instrument_app(app)
     app.include_router(health)
     app.include_router(api)
     app.include_router(agents)

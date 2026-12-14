@@ -4,6 +4,8 @@ import asyncio
 import json
 from typing import Any, Protocol
 
+from app.telemetry import current_traceparent, producer_span
+
 
 class EventPublishError(RuntimeError):
     pass
@@ -19,13 +21,25 @@ class EventBridgePublisher:
         self._client = client
 
     async def publish(self, event: dict[str, Any]) -> None:
-        entry = {
-            "EventBusName": self._bus,
-            "Source": event["source"],
-            "DetailType": f"{event['type']}.v{event['version']}",
-            "Detail": json.dumps(event),
+        detail_type = f"{event['type']}.v{event['version']}"
+        attributes = {
+            "messaging.system": "aws_eventbridge",
+            "messaging.operation.type": "send",
+            "messaging.destination.name": self._bus,
+            "messaging.message.id": str(event["id"]),
         }
-        result = await asyncio.to_thread(self._client.put_events, Entries=[entry])
+        with producer_span(f"publish {detail_type}", attributes):
+            # The consumer continues this trace (see app.telemetry.consumer_span).
+            traceparent = current_traceparent()
+            if traceparent is not None and "traceparent" not in event:
+                event = {**event, "traceparent": traceparent}
+            entry = {
+                "EventBusName": self._bus,
+                "Source": event["source"],
+                "DetailType": detail_type,
+                "Detail": json.dumps(event),
+            }
+            result = await asyncio.to_thread(self._client.put_events, Entries=[entry])
         if result.get("FailedEntryCount", 0):
             failed = result["Entries"][0]
             raise EventPublishError(

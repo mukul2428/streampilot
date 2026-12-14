@@ -3,10 +3,12 @@
 Recording must never break the feature that made the call, so failures are logged and swallowed.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 import structlog
+from opentelemetry import trace
 from psycopg_pool import AsyncConnectionPool
 
 from app.llm.prices import PriceTable
@@ -61,13 +63,18 @@ class LangfuseTracer:
         self._client.shutdown()
 
 
+def _current_trace_id() -> str | None:
+    span_context = trace.get_current_span().get_span_context()
+    return format(span_context.trace_id, "032x") if span_context.is_valid else None
+
+
 class UsageRecorder:
     def __init__(
-        self, pool: AsyncConnectionPool, prices: PriceTable, tracer: CallTracer | None = None
+        self, pool: AsyncConnectionPool, prices: PriceTable, tracers: Sequence[CallTracer] = ()
     ) -> None:
         self._pool = pool
         self._prices = prices
-        self._tracer = tracer
+        self._tracers = tuple(tracers)
 
     async def record(self, call: ModelCall) -> float:
         cost = (
@@ -88,6 +95,8 @@ class UsageRecorder:
             cost_usd=round(cost, 8),
             latency_ms=call.latency_ms,
         )
+        # Without an explicit id (the copilot uses its thread id), link the row to the trace.
+        trace_id = call.trace_id or _current_trace_id()
         try:
             async with self._pool.connection() as connection:
                 await connection.execute(
@@ -98,7 +107,7 @@ class UsageRecorder:
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (
-                        call.trace_id,
+                        trace_id,
                         call.agent,
                         call.operation,
                         call.provider,
@@ -114,9 +123,9 @@ class UsageRecorder:
                 )
         except Exception as error:  # cost tracking must not fail the request
             log.warning("model_call_not_recorded", error=str(error))
-        if self._tracer is not None:
+        for tracer in self._tracers:
             try:
-                self._tracer.record(call, cost)
+                tracer.record(call, cost)
             except Exception as error:
                 log.warning("model_call_not_traced", error=str(error))
         return cost
