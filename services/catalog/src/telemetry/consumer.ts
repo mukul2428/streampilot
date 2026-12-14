@@ -8,18 +8,13 @@ import {
 import { Consumer, Producer, stringDeserializers, stringSerializers } from '@platformatic/kafka';
 import { inConsumerSpan } from '@streampilot/messaging';
 import { CATALOG_ENV, type CatalogEnv } from '../env';
-import { TelemetryAggregator, telemetryEventSchema } from './aggregator';
-
-export type RecordOutcome = 'counted' | 'duplicate' | 'invalid' | 'failed';
-
-/** Tries per record before it is parked on the dead-letter topic. */
-const MAX_ATTEMPTS = 5;
-const PRUNE_EVERY_MS = 60 * 60 * 1000;
+import { type RecordOutcome, TelemetryRecordProcessor } from './processor';
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Reads `playback.events` from Kafka and hands each record to the aggregator.
+ * Reads `playback.events` from Kafka and hands each record to the processor (local; on
+ * AWS the Kinesis consumer does the same job).
  *
  * - Offsets are committed by hand, after a record is counted, so a crash re-reads it
  *   (at least once); the aggregator's dedupe table makes that harmless.
@@ -35,11 +30,10 @@ export class TelemetryConsumer implements OnApplicationBootstrap, OnApplicationS
   private consumer: Consumer<string, string, string, string> | undefined;
   private dlq: Producer<string, string, string, string> | undefined;
   private loop: Promise<void> | undefined;
-  private pruneTimer: NodeJS.Timeout | undefined;
   private stopping = false;
 
   constructor(
-    private readonly aggregator: TelemetryAggregator,
+    private readonly processor: TelemetryRecordProcessor,
     @Inject(CATALOG_ENV) private readonly env: CatalogEnv,
   ) {}
 
@@ -62,43 +56,19 @@ export class TelemetryConsumer implements OnApplicationBootstrap, OnApplicationS
       serializers: stringSerializers,
     });
     this.loop = this.run();
-    this.pruneTimer = setInterval(() => {
-      this.aggregator.pruneProcessed().catch((error: unknown) => {
-        this.logger.warn({ err: error }, 'Pruning processed telemetry ids failed');
-      });
-    }, PRUNE_EVERY_MS);
-    this.pruneTimer.unref();
+    this.processor.startPruning();
   }
 
   async onApplicationShutdown(): Promise<void> {
     this.stopping = true;
-    if (this.pruneTimer) clearInterval(this.pruneTimer);
     await this.consumer?.close(true);
     await this.loop;
     await this.dlq?.close();
   }
 
   /** Handle one record's value. Exposed for tests; never throws. */
-  async processRecord(value: string | undefined): Promise<RecordOutcome> {
-    let event;
-    try {
-      event = telemetryEventSchema.parse(JSON.parse(value ?? ''));
-    } catch {
-      return 'invalid';
-    }
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      try {
-        return (await this.aggregator.apply(event)) ? 'counted' : 'duplicate';
-      } catch (error) {
-        this.logger.warn(
-          { err: error, eventId: event.eventId, attempt },
-          'Counting telemetry failed',
-        );
-        if (this.stopping) break;
-        await sleep(Math.min(200 * 2 ** attempt, 5_000));
-      }
-    }
-    return 'failed';
+  processRecord(value: string | undefined): Promise<RecordOutcome> {
+    return this.processor.process(value, () => this.isStopping());
   }
 
   private async run(): Promise<void> {

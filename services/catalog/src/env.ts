@@ -13,6 +13,8 @@ export const catalogEnvSchema = baseServiceEnvSchema.extend(awsEnvSchema.shape).
   KAFKA_BROKERS: commaSeparatedList.optional(),
   KAFKA_TELEMETRY_TOPIC: z.string().min(1).default('playback.events'),
   KAFKA_CONSUMER_GROUP: z.string().min(1).default('catalog-telemetry'),
+  /** The same telemetry from Kinesis (AWS). Leave empty to run without it. */
+  KINESIS_STREAM_NAME: z.string().min(1).optional(),
   /** Alert (PlaybackError.v1) when a title's errors / starts today reach this rate... */
   PLAYBACK_ALERT_ERROR_RATE: z.coerce.number().gt(0).max(1).default(0.05),
   /** ...once it has at least this many starts today, so 1 error in 2 starts is not an alert. */

@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-eventbridge": "^3.1189.0",
+    "@aws-sdk/client-kinesis": "^3.1189.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",

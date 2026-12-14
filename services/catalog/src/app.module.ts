@@ -11,11 +11,19 @@ import { PrismaService } from './prisma.service';
 import { TitlesController } from './titles/titles.controller';
 import { TelemetryAggregator } from './telemetry/aggregator';
 import { TelemetryConsumer } from './telemetry/consumer';
+import {
+  createKinesisReader,
+  KINESIS_READER,
+  KinesisTelemetryConsumer,
+  type KinesisReader,
+} from './telemetry/kinesis';
+import { TelemetryRecordProcessor } from './telemetry/processor';
 import { TitlesService } from './titles/titles.service';
 
 /** Test seams: replace infrastructure the tests should not reach. */
 export interface CatalogOverrides {
   publisher?: EventPublisher;
+  kinesis?: KinesisReader;
 }
 
 @Global()
@@ -27,9 +35,10 @@ class CoreModule {
       providers: [
         { provide: CATALOG_ENV, useValue: env },
         { provide: EVENT_PUBLISHER, useValue: overrides.publisher ?? eventBridgePublisher(env) },
+        { provide: KINESIS_READER, useValue: overrides.kinesis ?? createKinesisReader(env) },
         PrismaService,
       ],
-      exports: [CATALOG_ENV, EVENT_PUBLISHER, PrismaService],
+      exports: [CATALOG_ENV, EVENT_PUBLISHER, KINESIS_READER, PrismaService],
     };
   }
 }
@@ -60,7 +69,9 @@ export class AppModule {
         CollectionsService,
         AnalyticsService,
         TelemetryAggregator,
+        TelemetryRecordProcessor,
         TelemetryConsumer,
+        KinesisTelemetryConsumer,
         {
           // Every route requires the BFF-signed internal token unless marked @Public().
           provide: APP_GUARD,
