@@ -5,7 +5,7 @@
 export interface OAuthTokens {
   accessToken: string;
   refreshToken?: string;
-  /** Kept for the Keycloak logout redirect (id_token_hint). */
+  /** Kept for the logout redirect (id_token_hint). */
   idToken?: string;
   /** Access token expiry, in epoch seconds. */
   expiresAt: number;
@@ -16,6 +16,45 @@ export interface TokenEndpointConfig {
   clientId: string;
   clientSecret: string;
   fetch?: typeof fetch;
+}
+
+interface OidcEndpoints {
+  tokenEndpoint: string;
+  /** Keycloak publishes one; Cognito does not (it has its own /logout). */
+  endSessionEndpoint?: string;
+}
+
+const discovered = new Map<string, Promise<OidcEndpoints>>();
+
+/**
+ * The issuer's token and end-session endpoints, from its OIDC discovery document, so
+ * Keycloak (local) and Cognito (AWS) both work from the issuer URL alone. Cached per
+ * issuer; a failed lookup is retried on the next call.
+ */
+export function oidcEndpoints(
+  issuer: string,
+  doFetch: typeof fetch = fetch,
+): Promise<OidcEndpoints> {
+  let endpoints = discovered.get(issuer);
+  if (!endpoints) {
+    endpoints = (async () => {
+      const response = await doFetch(`${issuer}/.well-known/openid-configuration`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) throw new Error(`OIDC discovery failed: HTTP ${String(response.status)}`);
+      const doc = (await response.json()) as Record<string, unknown>;
+      if (typeof doc.token_endpoint !== 'string') throw new Error('Issuer has no token_endpoint');
+      return {
+        tokenEndpoint: doc.token_endpoint,
+        ...(typeof doc.end_session_endpoint === 'string'
+          ? { endSessionEndpoint: doc.end_session_endpoint }
+          : {}),
+      };
+    })();
+    discovered.set(issuer, endpoints);
+    endpoints.catch(() => discovered.delete(issuer));
+  }
+  return endpoints;
 }
 
 /** Read the token fields out of an Auth.js JWT (a loosely typed record). */
@@ -37,7 +76,7 @@ export function needsRefresh(tokens: OAuthTokens, nowSec: number, earlySec = 30)
 
 /**
  * Trade the refresh token for a new access token at the issuer's token endpoint.
- * Keycloak may rotate the refresh token; keep the old one if it does not.
+ * The issuer may rotate the refresh token (Keycloak does); keep the old one if it does not.
  * Throws when the refresh token is expired or revoked: the user must sign in again.
  */
 export async function refreshTokens(
@@ -47,7 +86,8 @@ export async function refreshTokens(
 ): Promise<OAuthTokens> {
   if (!tokens.refreshToken) throw new Error('No refresh token');
   const doFetch = config.fetch ?? fetch;
-  const response = await doFetch(`${config.issuer}/protocol/openid-connect/token`, {
+  const { tokenEndpoint } = await oidcEndpoints(config.issuer, doFetch);
+  const response = await doFetch(tokenEndpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -76,14 +116,27 @@ export async function refreshTokens(
   };
 }
 
-/** Keycloak's end-session URL: signs the user out of Keycloak too, not only this app. */
-export function keycloakLogoutUrl(
-  issuer: string,
+/**
+ * Where to send the browser to sign out at the identity provider too, not only in this
+ * app: the OIDC end-session endpoint (Keycloak), or Cognito's /logout, which lives on the
+ * same hosted domain as its token endpoint. Either way the user comes back to
+ * `postLogoutRedirect`, which must be registered with the client.
+ */
+export async function logoutUrl(
+  config: Omit<TokenEndpointConfig, 'clientSecret'>,
   postLogoutRedirect: string,
   idToken?: string,
-): string {
-  const url = new URL(`${issuer}/protocol/openid-connect/logout`);
-  url.searchParams.set('post_logout_redirect_uri', postLogoutRedirect);
-  if (idToken) url.searchParams.set('id_token_hint', idToken);
+): Promise<string> {
+  const endpoints = await oidcEndpoints(config.issuer, config.fetch ?? fetch);
+  if (endpoints.endSessionEndpoint) {
+    const url = new URL(endpoints.endSessionEndpoint);
+    url.searchParams.set('client_id', config.clientId);
+    url.searchParams.set('post_logout_redirect_uri', postLogoutRedirect);
+    if (idToken) url.searchParams.set('id_token_hint', idToken);
+    return url.toString();
+  }
+  const url = new URL('/logout', endpoints.tokenEndpoint);
+  url.searchParams.set('client_id', config.clientId);
+  url.searchParams.set('logout_uri', postLogoutRedirect);
   return url.toString();
 }
