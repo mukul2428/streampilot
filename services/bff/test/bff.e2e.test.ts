@@ -10,7 +10,7 @@ import {
   INTERNAL_TOKEN_HEADER,
 } from '@streampilot/auth';
 import { configureApp } from '@streampilot/nest-kit';
-import { type Redis } from 'ioredis';
+import { Redis } from 'ioredis';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -543,6 +543,7 @@ function opsAiHandler(call: Call): Reply {
 describe('BFF GraphQL', () => {
   let redisContainer: StartedRedisContainer;
   let redis: Redis;
+  let admin: Redis;
   let app: INestApplication;
   let catalog: Stub;
   let entitlement: Stub;
@@ -579,6 +580,9 @@ describe('BFF GraphQL', () => {
   beforeAll(async () => {
     redisContainer = await new RedisContainer('redis:7-alpine').start();
     redis = createRedis(redisContainer.getConnectionUrl());
+    // The app's client fails fast (250 ms); test setup uses its own, patient client so a busy
+    // CI runner cannot make flushall time out.
+    admin = new Redis(redisContainer.getConnectionUrl());
     // The client does not queue commands while offline, so wait for the connection.
     if (redis.status !== 'ready') await new Promise((resolve) => redis.once('ready', resolve));
 
@@ -625,12 +629,13 @@ describe('BFF GraphQL', () => {
   afterAll(async () => {
     await app.close();
     await Promise.all([catalog, entitlement, playback, ai, workflow].map((stub) => stub.close()));
+    admin.disconnect();
     await redisContainer.stop();
   });
 
   beforeEach(async () => {
     resetCalls();
-    await redis.flushall();
+    await admin.flushall();
   });
 
   describe('authentication', () => {
