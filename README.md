@@ -4,12 +4,14 @@ An OTT (Netflix-style) streaming platform: a Node.js/TypeScript GraphQL BFF and 
 plus a Python LangGraph multi-agent content-ops copilot on Amazon Bedrock that enriches, moderates
 and searches content, with Camunda BPMN approval workflows and event-driven AWS services.
 
-> **Status: Phase 5 (observability and evals) done.** Viewers browse, play and search by
+> **Status: Phase 6 (AWS deployment as code) done.** Viewers browse, play and search by
 > meaning. Editors upload titles from the ops console; a Camunda workflow has the AI draft
 > metadata and moderate it, an editor reviews the proposal, and approval publishes the title to
 > the home page. Player telemetry flows through Kafka into the analytics. The copilot answers
 > catalog and playback questions with tools and citations. Every request is traced end to end,
 > through the queues and down to each model call, in Grafana, and AI quality is measured in CI.
+> The whole platform is described for AWS in CDK (ECS Fargate, Bedrock, Cognito, blue/green and
+> canary releases); CI tests and synthesizes it, and a manual workflow deploys it.
 > See [Roadmap](#roadmap).
 
 ## Prerequisites
@@ -142,6 +144,22 @@ How the pieces fit, and what differs from the spec, is in
 
 What was chosen and why: [ADR 0010](docs/adr/0010-observability-stack-and-evals.md).
 
+### Try it (Phase 6 acceptance)
+
+No AWS account is needed to check the deployment:
+
+```bash
+pnpm build                                   # the CDK app bundles the on-upload Lambda
+pnpm --filter @streampilot/infra test        # assertion tests on every stack
+pnpm --filter @streampilot/infra synth       # CloudFormation templates in infra/cdk.out
+```
+
+CI runs the same on every push and keeps the templates as the `cdk-templates` artifact. The
+**Deploy** workflow (manual, GitHub OIDC) builds ARM64 images, runs migrations, deploys, smoke
+tests and rolls back on failure. The BFF ships blue/green with a test listener and a smoke-test
+hook; the upload Lambda ships as a 10% canary. Setup, costs (about $210 a month) and teardown:
+[docs/aws-deployment.md](docs/aws-deployment.md). Why: [ADR 0011](docs/adr/0011-aws-deployment-with-cdk.md).
+
 ### Local infrastructure
 
 | Service                 | Address                 | Notes                                                                                                                                              |
@@ -237,14 +255,14 @@ player ─► playback ─► Kafka playback.events ─► catalog consumer ─�
 
 ### Not built yet (by design)
 
-| Item                                                        | Where                             |
-| ----------------------------------------------------------- | --------------------------------- |
-| Transcoding: uploads play a sample stream (ADR 0009)        | Phase 6 (MediaConvert)            |
-| Transactional outbox for `TitlePublished`                   | later (ADR 0009)                  |
-| Bedrock / Langfuse in the cloud (local model, logs for now) | Phase 6 (settings exist already)  |
-| Rate limiting                                               | Phase 7                           |
-| TV-style UI (`/tv`)                                         | Phase 8                           |
-| Google SSO in Keycloak                                      | optional: needs OAuth credentials |
+| Item                                                 | Where                             |
+| ---------------------------------------------------- | --------------------------------- |
+| Transcoding: uploads play a sample stream (ADR 0009) | later (MediaConvert)              |
+| Transactional outbox for `TitlePublished`            | later (ADR 0009)                  |
+| Langfuse in the cloud (X-Ray and CloudWatch on AWS)  | optional                          |
+| Rate limiting                                        | Phase 7                           |
+| TV-style UI (`/tv`)                                  | Phase 8                           |
+| Google SSO in Keycloak                               | optional: needs OAuth credentials |
 
 ## Repository layout
 
@@ -254,6 +272,7 @@ services/        bff, catalog, entitlement, playback ✅,            Phase 1
                  ai (Python) ✅, mcp-server (TypeScript) ✅,         Phase 2–3
                  workflow ✅                                        Phase 4
 lambdas/         on-upload ✅                                       Phase 4
+infra/           AWS CDK app: 9 stacks, assertion tests ✅            Phase 6
 packages/
   config/        tsconfig, ESLint, Prettier, Jest presets; zod env loader
   logger/        pino JSON logs with OTel trace ids and secret redaction
@@ -350,7 +369,7 @@ staged files are formatted by lint-staged on commit.
 | 3     | LangGraph agents, RAG copilot, guardrails, MCP server                   | ✅ done |
 | 4     | Camunda workflow, event-driven ingestion, telemetry, ops dashboard      | ✅ done |
 | 5     | OpenTelemetry end-to-end, Grafana stack, LLM evals in CI                | ✅ done |
-| 6     | AWS CDK deployment, blue-green and canary                               | next    |
-| 7     | Resilience tests, load tests, docs polish                               |         |
+| 6     | AWS CDK deployment, blue-green and canary                               | ✅ done |
+| 7     | Resilience tests, load tests, docs polish                               | next    |
 | 8     | Device-specific aggregation, TV UI                                      |         |
 | 9     | Optional: Helm chart, EKS                                               |         |
