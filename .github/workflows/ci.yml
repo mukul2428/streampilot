@@ -30,6 +30,15 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # CloudFormation templates for every AWS stack, without AWS credentials (Phase 6 is
+      # synth-only by default; deploy.yml deploys). Needs the on-upload bundle from build.
+      - run: pnpm --filter @streampilot/infra synth
+        env:
+          CDK_DISABLE_VERSION_CHECK: 'true'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cdk-templates
+          path: infra/cdk.out/*.template.json
 
   python:
     name: Python AI service (ruff, mypy, pytest)
