@@ -233,9 +233,29 @@ describe('edges', () => {
   });
 
   it('outputs what the deploy workflow needs', () => {
-    for (const name of ['ClusterName', 'MigrateTaskDefinition', 'PrivateSubnets', 'ApiUrl']) {
+    for (const name of ['ClusterName', 'PublicAlbDns', 'ApiUrl']) {
       compute.hasOutput(name, {});
     }
+  });
+});
+
+describe('migrate task', () => {
+  it('runs the migrate image with the master and service secrets, outside the services', () => {
+    const template = Template.fromStack(stacks.migrate);
+    const migrate = container(template, 'migrate');
+    expect(JSON.stringify(migrate.Image)).toContain(':latest');
+    expect(secretNamesOf(migrate).sort()).toEqual([
+      'AI_DB_PASSWORD',
+      'CATALOG_DB_PASSWORD',
+      'POSTGRES_PASSWORD',
+      'POSTGRES_USER',
+    ]);
+    template.hasResourceProperties('AWS::ECS::TaskDefinition', { Family: 'streampilot-migrate' });
+    for (const name of ['ClusterName', 'TaskDefinitionArn', 'SubnetIds', 'SecurityGroupId']) {
+      template.hasOutput(name, {});
+    }
+    // Deployable before the services exist (first deploy), and before they roll out.
+    expect(stacks.migrate.dependencies).not.toContain(stacks.compute);
   });
 });
 
@@ -309,6 +329,20 @@ describe('pipeline', () => {
             },
           }),
         ],
+      },
+    });
+  });
+
+  it('depends on nothing but the registry, so it can be deployed first', () => {
+    expect(stacks.pipeline.dependencies).toEqual([stacks.registry]);
+    Template.fromStack(stacks.pipeline).hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: 'iam:PassRole',
+            Condition: { StringEquals: { 'iam:PassedToService': 'ecs-tasks.amazonaws.com' } },
+          }),
+        ]),
       },
     });
   });

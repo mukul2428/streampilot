@@ -47,7 +47,7 @@ const NEXT_PORT = 3000;
 
 /**
  * Everything that runs: the ECS cluster and its services, the load balancers, the
- * public API, the on-upload Lambda and the one-off migrate task.
+ * public API and the on-upload Lambda. (The one-off migrate task is in MigrateStack.)
  *
  *   browser -> public ALB (HTTPS, app.<domain> / ops.<domain>) -> web, ops
  *   web, ops (server side), API clients -> internal ALB -> BFF (blue/green), MCP server
@@ -63,8 +63,6 @@ export class ComputeStack extends Stack {
   readonly bffTargetGroups: elbv2.ApplicationTargetGroup[];
   readonly onUpload: lambda.Function;
   readonly onUploadAlias: lambda.Alias;
-  /** One-off: per-service roles and databases, then Prisma migrations. */
-  readonly migrateTask: ecs.FargateTaskDefinition;
 
   constructor(scope: Construct, id: string, props: ComputeStackProps) {
     super(scope, id, props);
@@ -639,35 +637,6 @@ export class ComputeStack extends Stack {
     nextApp('web', props.webUrl, 10);
     nextApp('ops', props.opsUrl, 20);
 
-    // --- One-off migrate task (run by the deploy workflow before the rollout) ---------
-    const migrateLogs = new logs.LogGroup(this, 'MigrateLogs', {
-      logGroupName: '/streampilot/migrate',
-      retention: logs.RetentionDays.TWO_WEEKS,
-      removalPolicy: RemovalPolicy.DESTROY,
-    });
-    this.migrateTask = new ecs.FargateTaskDefinition(this, 'MigrateTask', {
-      family: 'streampilot-migrate',
-      cpu: 256,
-      memoryLimitMiB: 512,
-      runtimePlatform: {
-        cpuArchitecture: ecs.CpuArchitecture.ARM64,
-        operatingSystemFamily: ecs.OperatingSystemFamily.LINUX,
-      },
-    });
-    const migrate = this.migrateTask;
-    migrate.addContainer('migrate', {
-      containerName: 'migrate',
-      image: image('migrate'),
-      environment: { PGHOST: dbHost, PGPORT: dbPort },
-      secrets: {
-        POSTGRES_USER: secret(data.databaseSecret, 'username'),
-        POSTGRES_PASSWORD: secret(data.databaseSecret, 'password'),
-        CATALOG_DB_PASSWORD: secret(data.catalogDbPassword),
-        AI_DB_PASSWORD: secret(data.aiDbPassword),
-      },
-      logging: ecs.LogDrivers.awsLogs({ logGroup: migrateLogs, streamPrefix: 'migrate' }),
-    });
-
     // --- on-upload Lambda: S3 uploads/* -> TitleUploaded.v1, released as a canary -----
     const { fn, alias } = this.onUploadFunction(events);
     this.onUpload = fn;
@@ -685,15 +654,6 @@ export class ComputeStack extends Stack {
     const output = (id: string, value: string, description: string) =>
       new CfnOutput(this, id, { value, description });
     output('ClusterName', this.cluster.clusterName, 'ECS cluster');
-    output('MigrateTaskDefinition', migrate.taskDefinitionArn, 'Run before each rollout');
-    output(
-      'PrivateSubnets',
-      props.vpc
-        .selectSubnets({ subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS })
-        .subnetIds.join(','),
-      'Subnets for the migrate task',
-    );
-    output('AppSecurityGroup', appSg.securityGroupId, 'Security group for the migrate task');
     output('PublicAlbDns', this.publicAlb.loadBalancerDnsName, 'CNAME app. and ops. here');
     output('ApiUrl', this.api.apiEndpoint, 'Public API (GraphQL at /graphql, MCP at /mcp)');
     output('WebUrl', props.webUrl, 'Viewer app');

@@ -2,13 +2,12 @@ import { CfnOutput, Duration, Stack, type StackProps } from 'aws-cdk-lib';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import type { Construct } from 'constructs';
 import type { StreamPilotConfig } from '../config';
-import type { ComputeStack } from './compute-stack';
+import { JOBS_CLUSTER, MIGRATE_FAMILY } from './migrate-stack';
 import { IMAGES, type RegistryStack } from './registry-stack';
 
 export interface PipelineStackProps extends StackProps {
   config: StreamPilotConfig;
   registry: RegistryStack;
-  compute: ComputeStack;
 }
 
 const GITHUB_OIDC = 'token.actions.githubusercontent.com';
@@ -19,15 +18,15 @@ const GITHUB_OIDC = 'token.actions.githubusercontent.com';
  * exchanged for short-lived credentials of the deploy role.
  *
  * The role can push images, run the migrate task and assume the CDK bootstrap roles
- * (which do the CloudFormation work); nothing else. Deploy this stack once by hand:
- * the workflow cannot create the role it needs to run.
+ * (which do the CloudFormation work); nothing else. Deploy this stack (with the registry)
+ * once by hand: the workflow cannot create the role it needs to run.
  */
 export class PipelineStack extends Stack {
   readonly deployRole: iam.Role;
 
   constructor(scope: Construct, id: string, props: PipelineStackProps) {
     super(scope, id, props);
-    const { config, registry, compute } = props;
+    const { config, registry } = props;
 
     // An account holds one provider per URL: import it when it already exists.
     const provider = config.githubOidcProviderArn
@@ -72,32 +71,41 @@ export class PipelineStack extends Stack {
     );
     for (const name of IMAGES) registry.repositories[name].grantPullPush(this.deployRole);
 
-    // The migrate task: run it, wait for it, read its logs.
-    const migrate = compute.migrateTask;
+    // The migrate task: register its new revision (cdk deploy does), run it, wait for it,
+    // read its logs. Matched by name, so this stack does not depend on the others and can
+    // be deployed first, before anything else exists.
+    const arn = (service: string, resource: string) =>
+      `arn:aws:${service}:${this.region}:${this.account}:${resource}`;
     this.deployRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ['ecs:RunTask'],
-        resources: [migrate.taskDefinitionArn],
+        resources: [arn('ecs', `task-definition/${MIGRATE_FAMILY}:*`)],
       }),
     );
     this.deployRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ['ecs:DescribeTasks'],
-        resources: [`arn:aws:ecs:${this.region}:${this.account}:task/streampilot/*`],
+        resources: [arn('ecs', `task/${JOBS_CLUSTER}/*`)],
       }),
     );
     this.deployRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ['iam:PassRole'],
-        resources: [migrate.taskRole, migrate.executionRole]
-          .filter((role): role is iam.IRole => role !== undefined)
-          .map((role) => role.roleArn),
+        resources: [`arn:aws:iam::${this.account}:role/StreamPilot-Migrate-*`],
+        conditions: { StringEquals: { 'iam:PassedToService': 'ecs-tasks.amazonaws.com' } },
       }),
     );
     this.deployRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ['logs:GetLogEvents', 'logs:FilterLogEvents'],
-        resources: [`arn:aws:logs:${this.region}:${this.account}:log-group:/streampilot/migrate:*`],
+        resources: [arn('logs', 'log-group:/streampilot/migrate:*')],
+      }),
+    );
+    // Rollback reads which image the BFF runs before the release (read-only calls).
+    this.deployRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['ecs:DescribeServices', 'ecs:DescribeTaskDefinition'],
+        resources: ['*'],
       }),
     );
 
