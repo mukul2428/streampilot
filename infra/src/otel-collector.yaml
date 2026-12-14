@@ -1,0 +1,56 @@
+# AWS Distro for OpenTelemetry collector, one shared ECS service (http://otel-collector:4318).
+# On AWS it replaces the local grafana/otel-lgtm container; the services send the same OTLP.
+#   traces  -> X-Ray (service map, trace search)
+#   metrics -> CloudWatch metrics, namespace StreamPilot, via embedded metric format (EMF)
+#   logs    -> dropped here: each container's stdout already goes to CloudWatch Logs
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 5s
+
+exporters:
+  # Both AWS exporters take the region from AWS_REGION, which ECS sets.
+  awsxray: {}
+  awsemf:
+    namespace: StreamPilot
+    log_group_name: /streampilot/metrics
+    log_retention: 14
+    # service.name is a resource attribute; make it usable as a dimension.
+    resource_to_telemetry_conversion:
+      enabled: true
+    dimension_rollup_option: NoDimensionRollup
+    # Only these metrics become CloudWatch metrics (each one costs money).
+    metric_declarations:
+      - dimensions: [[service.name]]
+        metric_name_selectors:
+          - ^streampilot\.llm\.(cost|calls)$
+          - ^gen_ai\.client\.token\.usage$
+      - dimensions: [[service.name, cache.kind, cache.result]]
+        metric_name_selectors:
+          - ^streampilot\.cache\.requests$
+  debug:
+    verbosity: basic
+    sampling_initial: 1
+    sampling_thereafter: 1000
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [awsxray]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [awsemf]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]
