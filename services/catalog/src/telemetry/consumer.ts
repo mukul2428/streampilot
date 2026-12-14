@@ -6,6 +6,7 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { Consumer, Producer, stringDeserializers, stringSerializers } from '@platformatic/kafka';
+import { inConsumerSpan } from '@streampilot/messaging';
 import { CATALOG_ENV, type CatalogEnv } from '../env';
 import { TelemetryAggregator, telemetryEventSchema } from './aggregator';
 
@@ -25,6 +26,8 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * - A record that is not valid telemetry, or keeps failing, goes to
  *   `playback.events.dlq` so one bad record cannot stop the partition.
  * - Started only when KAFKA_BROKERS is set; the catalog's HTTP API never depends on it.
+ * - Each record is handled in a CONSUMER span that continues the trace named by its
+ *   `traceparent` header (stamped by the playback service).
  */
 @Injectable()
 export class TelemetryConsumer implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -111,7 +114,19 @@ export class TelemetryConsumer implements OnApplicationBootstrap, OnApplicationS
         });
         this.logger.log({ topic: this.env.KAFKA_TELEMETRY_TOPIC }, 'Consuming playback telemetry');
         for await (const message of stream) {
-          const outcome = await this.processRecord(message.value);
+          const attributes = {
+            'messaging.system': 'kafka',
+            'messaging.operation.type': 'process',
+            'messaging.destination.name': message.topic,
+            'messaging.destination.partition.id': String(message.partition),
+            'messaging.kafka.offset': Number(message.offset),
+          };
+          const outcome = await inConsumerSpan(
+            `process ${message.topic}`,
+            message.headers.get('traceparent'),
+            attributes,
+            () => this.processRecord(message.value),
+          );
           if (outcome === 'failed' && this.isStopping()) return; // not committed: re-read on restart
           if (outcome === 'invalid' || outcome === 'failed') {
             await this.deadLetter(message.value, outcome);

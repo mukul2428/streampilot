@@ -1,5 +1,6 @@
 import { Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { Producer, ProduceAcks, stringSerializers } from '@platformatic/kafka';
+import { currentTraceparent, inProducerSpan } from '@streampilot/messaging/tracing';
 
 export const PLAYBACK_EVENT_TYPES = [
   'START',
@@ -53,7 +54,12 @@ export class LogTelemetryPublisher implements TelemetryPublisher {
 /** The part of a Kafka producer this publisher needs, so tests can pass a fake. */
 export interface TelemetryProducer {
   send(request: {
-    messages: { topic: string; key: string; value: string }[];
+    messages: {
+      topic: string;
+      key: string;
+      value: string;
+      headers?: Record<string, string>;
+    }[];
     acks?: number;
   }): Promise<unknown>;
   close(): Promise<void>;
@@ -63,6 +69,8 @@ export interface TelemetryProducer {
  * Sends player events to Kafka, keyed by title id: all events of a title land on the
  * same partition, so the consumer sees them in order. `acks: -1` waits for the broker
  * to persist the batch. Callers already treat failures as non-fatal for playback.
+ * Each record carries the W3C `traceparent` header, so the catalog's consumer span
+ * joins the trace of the request that sent the events.
  */
 export class KafkaTelemetryPublisher implements TelemetryPublisher, OnApplicationShutdown {
   constructor(
@@ -81,13 +89,23 @@ export class KafkaTelemetryPublisher implements TelemetryPublisher, OnApplicatio
 
   async publish(events: PlaybackTelemetryEvent[]): Promise<void> {
     if (events.length === 0) return;
-    await this.producer.send({
-      messages: events.map((event) => ({
-        topic: this.topic,
-        key: event.titleId,
-        value: JSON.stringify(event),
-      })),
-      acks: ProduceAcks.ALL,
+    const attributes = {
+      'messaging.system': 'kafka',
+      'messaging.operation.type': 'send',
+      'messaging.destination.name': this.topic,
+      'messaging.batch.message_count': events.length,
+    };
+    await inProducerSpan(`send ${this.topic}`, attributes, async () => {
+      const traceparent = currentTraceparent();
+      await this.producer.send({
+        messages: events.map((event) => ({
+          topic: this.topic,
+          key: event.titleId,
+          value: JSON.stringify(event),
+          ...(traceparent === undefined ? {} : { headers: { traceparent } }),
+        })),
+        acks: ProduceAcks.ALL,
+      });
     });
   }
 

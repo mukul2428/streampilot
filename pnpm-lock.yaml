@@ -1198,6 +1198,9 @@ importers:
       '@streampilot/logger':
         specifier: workspace:*
         version: link:../../packages/logger
+      '@streampilot/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
       '@streampilot/nest-kit':
         specifier: workspace:*
         version: link:../../packages/nest-kit
@@ -1223,6 +1226,15 @@ importers:
       '@nestjs/testing':
         specifier: ^12.6.3
         version: 12.6.3(@nestjs/common@12.6.3(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)
+      '@opentelemetry/api':
+        specifier: ^1.10.0
+        version: 1.10.0
+      '@opentelemetry/context-async-hooks':
+        specifier: 3.1.2
+        version: 3.1.2(@opentelemetry/api@1.10.0)
+      '@opentelemetry/core':
+        specifier: 3.1.2
+        version: 3.1.2(@opentelemetry/api@1.10.0)
       '@streampilot/seed-data':
         specifier: workspace:*
         version: link:../../scripts/seed

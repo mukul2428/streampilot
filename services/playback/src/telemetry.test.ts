@@ -1,3 +1,6 @@
+import { context, propagation, trace, TraceFlags } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
   KafkaTelemetryPublisher,
   type PlaybackTelemetryEvent,
@@ -55,5 +58,31 @@ describe('KafkaTelemetryPublisher', () => {
     await publisher.onApplicationShutdown();
     expect(producer.sent).toEqual([]);
     expect(producer.closed).toBe(true);
+  });
+
+  it('stamps the traceparent of the current trace on every record', async () => {
+    context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+    propagation.setGlobalPropagator(new W3CTraceContextPropagator());
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const parent = trace.setSpanContext(context.active(), {
+      traceId,
+      spanId: '00f067aa0ba902b7',
+      traceFlags: TraceFlags.SAMPLED,
+      isRemote: true,
+    });
+    const producer = fakeProducer();
+    const publisher = new KafkaTelemetryPublisher(producer, 'playback.events');
+
+    try {
+      await context.with(parent, () => publisher.publish([event('t-1')]));
+    } finally {
+      propagation.disable();
+      context.disable();
+    }
+
+    const [request] = producer.sent as { messages: { headers?: { traceparent: string } }[] }[];
+    expect(request?.messages[0]?.headers?.traceparent).toMatch(
+      new RegExp(`^00-${traceId}-[0-9a-f]{16}-01$`),
+    );
   });
 });
