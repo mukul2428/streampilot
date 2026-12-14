@@ -45,9 +45,9 @@ describe('createAccessTokenVerifier', () => {
 
   function token(
     claims: Record<string, unknown> = {},
-    overrides: { exp?: string; aud?: string } = {},
+    overrides: { exp?: string; aud?: string | null } = {},
   ) {
-    return new SignJWT({
+    const jwt = new SignJWT({
       preferred_username: 'editor',
       email: 'editor@streampilot.local',
       name: 'Editor User',
@@ -57,10 +57,10 @@ describe('createAccessTokenVerifier', () => {
       .setProtectedHeader({ alg: 'RS256', kid: 'key-1' })
       .setSubject('22222222-2222-4222-8222-222222222222')
       .setIssuer(issuer)
-      .setAudience(overrides.aud ?? AUDIENCE)
       .setIssuedAt()
-      .setExpirationTime(overrides.exp ?? '5m')
-      .sign(privateKey);
+      .setExpirationTime(overrides.exp ?? '5m');
+    if (overrides.aud !== null) jwt.setAudience(overrides.aud ?? AUDIENCE);
+    return jwt.sign(privateKey);
   }
 
   it('verifies a token via OIDC discovery and maps claims to a principal', async () => {
@@ -91,9 +91,37 @@ describe('createAccessTokenVerifier', () => {
     expect(principal.username).toBe(principal.userId);
   });
 
+  it('accepts a Cognito access token: client_id instead of aud, username claim', async () => {
+    const verify = createAccessTokenVerifier({ issuer, audience: 'web-client, ops-client' });
+    const principal = await verify(
+      await token(
+        {
+          preferred_username: undefined,
+          username: 'editor-on-cognito',
+          token_use: 'access',
+          client_id: 'ops-client',
+          groups: undefined,
+          'cognito:groups': ['editor'],
+        },
+        { aud: null },
+      ),
+    );
+    expect(principal.username).toBe('editor-on-cognito');
+    expect(principal.roles).toEqual(['editor']);
+  });
+
+  it.each([
+    ['another client', { client_id: 'someone-else' }],
+    ['an ID token', { client_id: 'web-client', token_use: 'id' }],
+  ])('refuses a Cognito token for %s', async (_name, claims) => {
+    const verify = createAccessTokenVerifier({ issuer, audience: ['web-client'] });
+    const jwt = await token({ token_use: 'access', ...claims }, { aud: null });
+    await expect(verify(jwt)).rejects.toThrow('not issued for this API');
+  });
+
   it.each([
     ['an expired token', { exp: '-1m' }, 'ERR_JWT_EXPIRED'],
-    ['a token for another audience', { aud: 'someone-else' }, 'ERR_JWT_CLAIM_VALIDATION_FAILED'],
+    ['a token for another audience', { aud: 'someone-else' }, 'not issued for this API'],
   ])('rejects %s', async (_name, overrides, code) => {
     const verify = createAccessTokenVerifier({ issuer, audience: AUDIENCE, clockToleranceSec: 0 });
     const jwt = await token({}, overrides);

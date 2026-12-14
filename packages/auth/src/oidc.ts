@@ -18,8 +18,12 @@ export class AuthenticationError extends Error {
 export interface AccessTokenVerifierOptions {
   /** Expected `iss`, e.g. http://localhost:8080/realms/streampilot. */
   issuer: string;
-  /** Expected `aud`, e.g. streampilot-api. */
-  audience: string;
+  /**
+   * Who the token must be for: `aud` (Keycloak, e.g. streampilot-api) or, for Cognito
+   * access tokens, which carry no `aud`, the app client in `client_id`. Several values
+   * may be given, as an array or comma-separated (Cognito: one client per app).
+   */
+  audience: string | readonly string[];
   /**
    * Key source. Defaults to the issuer's JWKS, found through OIDC discovery and
    * cached by jose (keys are refetched when an unknown `kid` arrives).
@@ -66,6 +70,24 @@ function discoveredKeys(issuer: string, fetchImpl: typeof fetch): JWTVerifyGetKe
   };
 }
 
+function audiencesOf(audience: string | readonly string[]): string[] {
+  const list = typeof audience === 'string' ? audience.split(',') : audience;
+  return list.map((value) => value.trim()).filter((value) => value.length > 0);
+}
+
+/**
+ * Keycloak puts the API in `aud`. Cognito access tokens have no `aud` and name the app
+ * client in `client_id`; Cognito ID tokens do have `aud` (the client) but are not meant
+ * for APIs, so `token_use: id` is refused.
+ */
+function isForThisApi(payload: JWTPayload, audiences: readonly string[]): boolean {
+  const claims = payload as Record<string, unknown>;
+  if (claims.token_use !== undefined && claims.token_use !== 'access') return false;
+  const aud = typeof payload.aud === 'string' ? [payload.aud] : (payload.aud ?? []);
+  if (aud.some((value) => audiences.includes(value))) return true;
+  return typeof claims.client_id === 'string' && audiences.includes(claims.client_id);
+}
+
 function toPrincipal(payload: JWTPayload): Principal {
   if (typeof payload.sub !== 'string' || payload.sub === '') {
     throw new AuthenticationError('Token has no subject');
@@ -78,7 +100,9 @@ function toPrincipal(payload: JWTPayload): Principal {
   const name = text('name');
   return {
     userId: payload.sub,
-    username: text('preferred_username') ?? text('cognito:username') ?? payload.sub,
+    // Keycloak: preferred_username; Cognito: username (access token), cognito:username (ID).
+    username:
+      text('preferred_username') ?? text('username') ?? text('cognito:username') ?? payload.sub,
     ...(email === undefined ? {} : { email }),
     ...(name === undefined ? {} : { name }),
     roles: rolesFromGroups(claims.groups ?? claims['cognito:groups']),
@@ -87,21 +111,25 @@ function toPrincipal(payload: JWTPayload): Principal {
 
 /**
  * Build a verifier for user access tokens. It checks the signature against the
- * issuer's keys and the `iss`, `aud` and `exp` claims, then maps the claims to a Principal.
+ * issuer's keys, `iss` and `exp`, that the token is for this API (`aud` or Cognito's
+ * `client_id`), then maps the claims to a Principal.
  */
 export function createAccessTokenVerifier(
   options: AccessTokenVerifierOptions,
 ): AccessTokenVerifier {
   const keys = options.keys ?? discoveredKeys(options.issuer, options.fetch ?? fetch);
+  const audiences = audiencesOf(options.audience);
 
   return async (token) => {
     try {
       const { payload } = await jwtVerify(token, keys, {
         issuer: options.issuer,
-        audience: options.audience,
         clockTolerance: options.clockToleranceSec ?? 30,
         requiredClaims: ['exp', 'sub'],
       });
+      if (!isForThisApi(payload, audiences)) {
+        throw new AuthenticationError('Invalid access token (not issued for this API)');
+      }
       return toPrincipal(payload);
     } catch (error) {
       if (error instanceof AuthenticationError) throw error;
