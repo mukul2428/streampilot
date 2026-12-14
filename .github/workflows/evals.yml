@@ -1,0 +1,80 @@
+name: Evals (LLM)
+
+# The evals that need a language model: copilot tool selection, moderation with the model,
+# and an LLM-as-judge score for metadata proposals. They run on a local open model (Ollama,
+# qwen3:4b-instruct), so they cost nothing, but take several minutes: only for changes that
+# can move the scores, and on demand.
+on:
+  pull_request:
+    paths:
+      - services/ai/**
+      - evals/**
+      - docs/editorial-guidelines/**
+      - .github/workflows/evals.yml
+  workflow_dispatch:
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write # to comment the scores on the PR
+
+jobs:
+  llm:
+    name: LLM evals (Ollama)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      ollama:
+        image: ollama/ollama:0.40.21
+        ports:
+          - 11434:11434
+        volumes:
+          - /home/runner/.ollama:/root/.ollama
+    defaults:
+      run:
+        working-directory: services/ai
+    env:
+      FASTEMBED_CACHE_PATH: ${{ github.workspace }}/.cache/fastembed
+      LLM_MODEL: qwen3:4b-instruct
+      LLM_PROVIDER: ollama
+      LLM_MODEL_LARGE: qwen3:4b-instruct
+      LLM_MODEL_SMALL: qwen3:4b-instruct
+      OLLAMA_BASE_URL: http://localhost:11434
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - uses: actions/cache@v6
+        with:
+          path: .cache/fastembed
+          key: fastembed-bge-small-en-v1.5
+      # Docker created the mounted folder as root; let the cache step write into it.
+      - run: sudo chown -R "$USER" /home/runner/.ollama
+      - name: Restore the model (~2.5 GB) from the cache
+        uses: actions/cache@v6
+        with:
+          path: /home/runner/.ollama
+          key: ollama-${{ env.LLM_MODEL }}
+      - name: Pull the model (a no-op when the cache had it)
+        run: |
+          curl -sf http://localhost:11434/api/pull -d "{\"model\": \"$LLM_MODEL\", \"stream\": false}"
+          curl -sf http://localhost:11434/api/tags
+      - run: uv sync --locked
+      - run: uv run python -m evals --suite llm --report eval-report.json --markdown eval-summary.md
+      - name: Comment the scores on the pull request
+        if: always() && github.event_name == 'pull_request' && hashFiles('services/ai/eval-summary.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # One comment per PR, updated on each run.
+        run: gh pr comment "$PR" --body-file eval-summary.md --edit-last --create-if-none
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: eval-report-llm
+          path: services/ai/eval-report.json
+          if-no-files-found: ignore
