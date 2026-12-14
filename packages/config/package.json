@@ -31,10 +31,6 @@
     "test": "jest --coverage"
   },
   "dependencies": {
-    "@eslint/js": "^10.0.1",
-    "eslint-config-prettier": "^10.2.0",
-    "globals": "^17.15.0",
-    "typescript-eslint": "^8.75.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -42,12 +38,27 @@
     "jest": "^30.0.0",
     "ts-jest": "^29.4.0"
   },
+  "peerDependenciesMeta": {
+    "eslint": {
+      "optional": true
+    },
+    "jest": {
+      "optional": true
+    },
+    "ts-jest": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
     "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0"
   }
 }
