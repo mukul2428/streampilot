@@ -33,7 +33,7 @@
           "text": "All",
           "value": "$__all"
         },
-        "allValue": ".*",
+        "allValue": ".+",
         "sort": 1
       }
     ]
@@ -168,7 +168,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service) (rate(traces_spanmetrics_calls_total{service=~\"$service\", span_kind=\"SPAN_KIND_SERVER\", status_code=\"STATUS_CODE_ERROR\"}[$__rate_interval])) / sum by (service) (rate(traces_spanmetrics_calls_total{service=~\"$service\", span_kind=\"SPAN_KIND_SERVER\"}[$__rate_interval]))",
+          "expr": "(sum by (service) (rate(traces_spanmetrics_calls_total{service=~\"$service\", span_kind=\"SPAN_KIND_SERVER\", status_code=\"STATUS_CODE_ERROR\"}[$__rate_interval])) or 0 * sum by (service) (rate(traces_spanmetrics_calls_total{service=~\"$service\", span_kind=\"SPAN_KIND_SERVER\"}[$__rate_interval]))) / sum by (service) (rate(traces_spanmetrics_calls_total{service=~\"$service\", span_kind=\"SPAN_KIND_SERVER\"}[$__rate_interval]))",
           "legendFormat": "{{service}}"
         }
       ],
@@ -525,7 +525,7 @@
             "uid": "tempo"
           },
           "queryType": "traceql",
-          "query": "{ span.kind = server && duration > 500ms }",
+          "query": "{ kind = server && duration > 500ms }",
           "limit": 20,
           "tableType": "traces"
         }
@@ -554,7 +554,7 @@
             "uid": "tempo"
           },
           "queryType": "traceql",
-          "query": "{ span.kind = server && status = error }",
+          "query": "{ kind = server && status = error }",
           "limit": 20,
           "tableType": "traces"
         }
@@ -588,7 +588,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service_name=~\"$service\"} | severity_text=~\"(?i)warn.*|error|fatal|exception\""
+          "expr": "{service_name=~\"$service\"} | detected_level=~\"warn|error|fatal|critical\""
         }
       ],
       "id": 15,

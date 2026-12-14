@@ -189,7 +189,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(streampilot_llm_calls_total{streampilot_cache_hit=\"true\"}[$__range])) / sum(increase(streampilot_llm_calls_total[$__range]))"
+          "expr": "(sum(increase(streampilot_llm_calls_total{streampilot_cache_hit=\"true\"}[$__range])) or vector(0)) / sum(increase(streampilot_llm_calls_total[$__range]))"
         }
       ],
       "id": 5,
@@ -532,7 +532,7 @@
             "uid": "tempo"
           },
           "queryType": "traceql",
-          "query": "{ resource.service.name = \"ai\" && span.kind = consumer }",
+          "query": "{ resource.service.name = \"ai\" && kind = consumer }",
           "limit": 20,
           "tableType": "traces"
         }
