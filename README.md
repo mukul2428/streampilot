@@ -4,11 +4,13 @@ An OTT (Netflix-style) streaming platform: a Node.js/TypeScript GraphQL BFF and 
 plus a Python LangGraph multi-agent content-ops copilot on Amazon Bedrock that enriches, moderates
 and searches content, with Camunda BPMN approval workflows and event-driven AWS services.
 
-> **Status: Phase 4 (workflow, ingestion, telemetry) done.** Viewers browse, play and search by
+> **Status: Phase 5 (observability and evals) done.** Viewers browse, play and search by
 > meaning. Editors upload titles from the ops console; a Camunda workflow has the AI draft
 > metadata and moderate it, an editor reviews the proposal, and approval publishes the title to
 > the home page. Player telemetry flows through Kafka into the analytics. The copilot answers
-> catalog and playback questions with tools and citations. See [Roadmap](#roadmap).
+> catalog and playback questions with tools and citations. Every request is traced end to end,
+> through the queues and down to each model call, in Grafana, and AI quality is measured in CI.
+> See [Roadmap](#roadmap).
 
 ## Prerequisites
 
@@ -119,6 +121,26 @@ process instance at http://localhost:8088 (`demo` / `demo`).
 How the pieces fit, and what differs from the spec, is in
 [ADR 0009](docs/adr/0009-content-approval-workflow-and-telemetry.md) and the
 [workflow service README](services/workflow/README.md).
+
+### Try it (Phase 5 acceptance)
+
+1. **One trace, web to model.** Ask the copilot something in the ops console
+   (http://localhost:3001, `editor`). In Grafana (http://localhost:3002) open **Explore →
+   Tempo** and search `{ resource.service.name = "ops" }`. The trace runs ops → BFF → AI →
+   Ollama: the HTTP call to the model sits next to `chat qwen3:4b-instruct` spans that carry
+   token counts and cost, plus the guardrail, supervisor and agent steps and their SQL.
+2. **Across queues.** Play a title in the viewer app. Its trace continues from the playback
+   service's `send playback.events` (Kafka) into the catalog's `process playback.events`.
+   EventBridge → SQS events carry the trace the same way.
+3. **Dashboards.** The home dashboard, _StreamPilot · Services_, shows requests, errors and p95
+   per service, who calls whom, the BFF cache hit rate and queue depth. _AI and models_ shows
+   tokens, spend and latency per model and feature. _Events and queues_ shows dead letters and
+   handler errors. Log lines carry trace ids, so you can jump from a log to its trace.
+4. **Evals.** `cd services/ai && uv run python -m evals --suite fast` runs search relevance
+   and the moderation rules (CI runs it on every PR). `--suite llm` runs the copilot,
+   moderation and LLM-judge evals on Ollama (`evals.yml`). See [evals/](evals/README.md).
+
+What was chosen and why: [ADR 0010](docs/adr/0010-observability-stack-and-evals.md).
 
 ### Local infrastructure
 
@@ -241,7 +263,8 @@ packages/
                  (`@streampilot/auth/core`: the same without NestJS)
   nest-kit/      NestJS app setup: health checks, error format, logging, OpenAPI docs
 scripts/seed/    deterministic demo catalog and users
-docker/          docker-compose, Postgres/LocalStack init, Keycloak realm
+docker/          docker-compose, Postgres/LocalStack init, Keycloak realm, Grafana dashboards
+evals/           eval datasets, thresholds and judge prompt (runner: services/ai/evals)
 docs/adr/        Architecture Decision Records
 docs/editorial-guidelines/  the rules the metadata and moderation agents retrieve (RAG)
 ```
@@ -326,8 +349,8 @@ staged files are formatted by lint-staged on commit.
 | 2     | AI service: embeddings, pgvector hybrid search, semantic search         | ✅ done |
 | 3     | LangGraph agents, RAG copilot, guardrails, MCP server                   | ✅ done |
 | 4     | Camunda workflow, event-driven ingestion, telemetry, ops dashboard      | ✅ done |
-| 5     | OpenTelemetry end-to-end, Grafana stack, LLM evals in CI                | next    |
-| 6     | AWS CDK deployment, blue-green and canary                               |         |
+| 5     | OpenTelemetry end-to-end, Grafana stack, LLM evals in CI                | ✅ done |
+| 6     | AWS CDK deployment, blue-green and canary                               | next    |
 | 7     | Resilience tests, load tests, docs polish                               |         |
 | 8     | Device-specific aggregation, TV UI                                      |         |
 | 9     | Optional: Helm chart, EKS                                               |         |
