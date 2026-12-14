@@ -86,6 +86,37 @@ jobs:
           path: services/ai/eval-report.json
           if-no-files-found: ignore
 
+  images:
+    name: Image ${{ matrix.image }} (arm64)
+    # The images run on Graviton (ARM64) Fargate, so they are built on ARM runners.
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: bff, file: node, args: PACKAGE=@streampilot/bff }
+          - { image: catalog, file: node, args: PACKAGE=@streampilot/catalog }
+          - { image: entitlement, file: node, args: PACKAGE=@streampilot/entitlement }
+          - { image: playback, file: node, args: PACKAGE=@streampilot/playback }
+          - { image: workflow, file: node, args: PACKAGE=@streampilot/workflow }
+          - { image: mcp-server, file: node, args: PACKAGE=@streampilot/mcp-server }
+          - { image: web, file: next, args: APP=web }
+          - { image: ops, file: next, args: APP=ops }
+          - { image: ai, file: ai, args: '' }
+          - { image: migrate, file: migrate, args: '' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/${{ matrix.file }}.Dockerfile
+          build-args: ${{ matrix.args }}
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
   compose:
     name: Docker Compose config
     runs-on: ubuntu-latest
