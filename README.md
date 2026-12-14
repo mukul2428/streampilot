@@ -130,6 +130,7 @@ How the pieces fit, and what differs from the spec, is in
 | Keycloak                | `http://localhost:8080` | realm `streampilot`, users `viewer`/`editor`/`admin`/`free`: see [docker/keycloak](docker/keycloak/README.md)                                      |
 | Kafka (KRaft)           | `localhost:9092`        | topics `playback.events`, `playback.events.dlq`                                                                                                    |
 | Camunda 8 (lightweight) | `http://localhost:8088` | Operate and Tasklist (`demo` / `demo`); gRPC on `26500`: see [docker/camunda](docker/camunda/application.yaml)                                     |
+| Grafana (LGTM)          | `http://localhost:3002` | dashboards, traces (Tempo), metrics (Prometheus), logs (Loki); OTLP on `4317` / `4318`: see [docker/observability](docker/observability)           |
 
 LocalStack runs image 4.14, the last one that needs no auth token. To use a current release,
 see [ADR 0002](docs/adr/0002-localstack-image.md) and `docker/.env.example`.

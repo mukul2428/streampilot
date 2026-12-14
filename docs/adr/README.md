@@ -1,16 +1,17 @@
 # Architecture Decision Records
 
-| #                                                            | Decision                                                    | Status   |
-| ------------------------------------------------------------ | ----------------------------------------------------------- | -------- |
-| [0001](0001-monorepo-and-tooling.md)                         | Monorepo with Turborepo + pnpm, TypeScript 6, uv for Python | accepted |
-| [0002](0002-localstack-image.md)                             | Which LocalStack image to run locally                       | accepted |
-| [0003](0003-nestjs-commonjs-and-jest.md)                     | NestJS services compiled to CommonJS, tested with Jest      | accepted |
-| [0004](0004-graphql-bff.md)                                  | A GraphQL BFF in front of REST domain services              | accepted |
-| [0005](0005-entitlement-stream-slots.md)                     | Stream and device limits with DynamoDB conditional writes   | accepted |
-| [0006](0006-web-tokens-stay-on-the-server.md)                | The web app keeps OAuth tokens on the server                | accepted |
-| [0007](0007-local-embeddings-and-ai-provider-abstraction.md) | Local embeddings by default, behind a provider abstraction  | accepted |
-| [0008](0008-agents-copilot-and-mcp.md)                       | Agents, copilot and MCP: local LLM, LangGraph, transports   | accepted |
-| [0009](0009-content-approval-workflow-and-telemetry.md)      | Content approval on Camunda 8, ingestion and telemetry      | accepted |
+| #                                                            | Decision                                                      | Status   |
+| ------------------------------------------------------------ | ------------------------------------------------------------- | -------- |
+| [0001](0001-monorepo-and-tooling.md)                         | Monorepo with Turborepo + pnpm, TypeScript 6, uv for Python   | accepted |
+| [0002](0002-localstack-image.md)                             | Which LocalStack image to run locally                         | accepted |
+| [0003](0003-nestjs-commonjs-and-jest.md)                     | NestJS services compiled to CommonJS, tested with Jest        | accepted |
+| [0004](0004-graphql-bff.md)                                  | A GraphQL BFF in front of REST domain services                | accepted |
+| [0005](0005-entitlement-stream-slots.md)                     | Stream and device limits with DynamoDB conditional writes     | accepted |
+| [0006](0006-web-tokens-stay-on-the-server.md)                | The web app keeps OAuth tokens on the server                  | accepted |
+| [0007](0007-local-embeddings-and-ai-provider-abstraction.md) | Local embeddings by default, behind a provider abstraction    | accepted |
+| [0008](0008-agents-copilot-and-mcp.md)                       | Agents, copilot and MCP: local LLM, LangGraph, transports     | accepted |
+| [0009](0009-content-approval-workflow-and-telemetry.md)      | Content approval on Camunda 8, ingestion and telemetry        | accepted |
+| [0010](0010-observability-stack-and-evals.md)                | Observability on OpenTelemetry + LGTM; evals with own metrics | accepted |
 
 Planned (spec section 12): pgvector vs OpenSearch, Camunda vs Step Functions,
 Python for AI, Fargate vs EKS.

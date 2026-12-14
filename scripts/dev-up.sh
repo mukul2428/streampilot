@@ -70,6 +70,7 @@ Starting StreamPilot:
   AI           http://localhost:8000/docs  (embeds the catalog on first start)
   Workflow     http://localhost:4004/docs
   Camunda      http://localhost:8088   (demo / demo: Operate and Tasklist)
+  Grafana      http://localhost:3002   (dashboards, traces, metrics and logs of every service)
   MCP (HTTP)   http://localhost:4005/mcp   (Keycloak bearer token; see services/mcp-server)
 MSG
 
