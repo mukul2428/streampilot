@@ -43,10 +43,12 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
+    "pyyaml>=6.0.4",
     "respx>=0.23.1",
     "ruff>=0.17.7",
     "testcontainers[postgres]>=4.15",
     "types-jsonschema>=4.26.0.20261006",
+    "types-pyyaml>=6.0.12.20261206",
 ]
 
 [tool.uv]
@@ -67,7 +69,7 @@ ignore = []
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-packages = ["app", "tests"]
+packages = ["app", "tests", "evals"]
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

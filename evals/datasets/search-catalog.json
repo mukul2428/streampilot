@@ -1,0 +1,971 @@
+{
+  "description": "Hand-written titles for the search relevance eval. Ids are derived from slugs by the runner.",
+  "titles": [
+    {
+      "slug": "the-monsoon-ledger",
+      "type": "MOVIE",
+      "name": "The Monsoon Ledger",
+      "releaseYear": 2023,
+      "maturityRating": "UA16",
+      "genres": ["Crime", "Mystery"],
+      "moods": ["suspenseful", "dark"],
+      "tags": ["detective", "monsoon"],
+      "languages": ["hi", "en"],
+      "cast": [
+        {
+          "name": "Vikram Bose",
+          "role": "Lead"
+        },
+        {
+          "name": "Meera Iyer",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A retired Mumbai police inspector reopens a twenty-year-old embezzlement case when a waterlogged ledger surfaces in the monsoon floods.",
+      "shortSynopsis": "A retired Mumbai police inspector reopens a twenty-year-old embezzlement case when a waterlogged ledger surfaces in the monsoon floods."
+    },
+    {
+      "slug": "orbit-of-silence",
+      "type": "MOVIE",
+      "name": "Orbit of Silence",
+      "releaseYear": 2024,
+      "maturityRating": "UA13",
+      "genres": ["Sci-Fi", "Thriller"],
+      "moods": ["tense", "mind-bending"],
+      "tags": ["space", "artificial intelligence", "survival"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Nora Okafor",
+          "role": "Lead"
+        },
+        {
+          "name": "Hiro Tanaka",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "The only engineer left aboard a failing space station must decide whether to trust the station's computer after all radio contact with Earth goes dead.",
+      "shortSynopsis": "The only engineer left aboard a failing space station must decide whether to trust the station's computer after all radio contact with Earth goes dead."
+    },
+    {
+      "slug": "flour-power",
+      "type": "MOVIE",
+      "name": "Flour Power",
+      "releaseYear": 2022,
+      "maturityRating": "U",
+      "genres": ["Comedy", "Family"],
+      "moods": ["funny", "feel-good"],
+      "tags": ["underdog", "family secrets"],
+      "languages": ["en", "hi"],
+      "cast": [
+        {
+          "name": "Rohan Fernandes",
+          "role": "Lead"
+        },
+        {
+          "name": "Priya Mehta",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "Two bickering brothers enter a national baking competition to save their late grandmother's bakery in Goa.",
+      "shortSynopsis": "Two bickering brothers enter a national baking competition to save their late grandmother's bakery in Goa."
+    },
+    {
+      "slug": "the-last-over",
+      "type": "MOVIE",
+      "name": "The Last Over",
+      "releaseYear": 2021,
+      "maturityRating": "UA7",
+      "genres": ["Drama"],
+      "moods": ["inspiring", "uplifting"],
+      "tags": ["cricket", "underdog", "sports"],
+      "languages": ["hi"],
+      "cast": [
+        {
+          "name": "Arjun Nair",
+          "role": "Lead"
+        },
+        {
+          "name": "Kabir Khan",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A fast bowler from a small town in Jharkhand gets one season to earn a place in the national cricket team.",
+      "shortSynopsis": "A fast bowler from a small town in Jharkhand gets one season to earn a place in the national cricket team."
+    },
+    {
+      "slug": "the-glass-garden",
+      "type": "MOVIE",
+      "name": "The Glass Garden",
+      "releaseYear": 2020,
+      "maturityRating": "UA7",
+      "genres": ["Romance", "Drama"],
+      "moods": ["romantic", "heartwarming"],
+      "tags": ["friendship"],
+      "languages": ["en", "bn"],
+      "cast": [
+        {
+          "name": "Camille Dubois",
+          "role": "Lead"
+        },
+        {
+          "name": "Isha Reddy",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A botanist and an architect fall in love while restoring a crumbling Victorian greenhouse in Kolkata.",
+      "shortSynopsis": "A botanist and an architect fall in love while restoring a crumbling Victorian greenhouse in Kolkata."
+    },
+    {
+      "slug": "night-market",
+      "type": "MOVIE",
+      "name": "Night Market",
+      "releaseYear": 2024,
+      "maturityRating": "UA16",
+      "genres": ["Action", "Crime", "Thriller"],
+      "moods": ["tense", "suspenseful"],
+      "tags": ["heist"],
+      "languages": ["hi", "en"],
+      "cast": [
+        {
+          "name": "Zoya Kapoor",
+          "role": "Lead"
+        },
+        {
+          "name": "Mateo Garcia",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A crew of street-food vendors plans to rob a casino on the night of a city-wide blackout.",
+      "shortSynopsis": "A crew of street-food vendors plans to rob a casino on the night of a city-wide blackout."
+    },
+    {
+      "slug": "whale-song",
+      "type": "MOVIE",
+      "name": "Whale Song",
+      "releaseYear": 2019,
+      "maturityRating": "U",
+      "genres": ["Documentary"],
+      "moods": ["inspiring", "thought-provoking"],
+      "tags": ["nature", "ocean"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Leila Wright",
+          "role": "Lead"
+        },
+        {
+          "name": "Sam Silva",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "Marine biologists follow a family of humpback whales on their eight-thousand-kilometre migration across the Pacific Ocean.",
+      "shortSynopsis": "Marine biologists follow a family of humpback whales on their eight-thousand-kilometre migration across the Pacific Ocean."
+    },
+    {
+      "slug": "paper-lanterns",
+      "type": "MOVIE",
+      "name": "Paper Lanterns",
+      "releaseYear": 2023,
+      "maturityRating": "U",
+      "genres": ["Animation", "Family", "Fantasy"],
+      "moods": ["heartwarming", "feel-good"],
+      "tags": ["friendship", "coming of age"],
+      "languages": ["hi", "en"],
+      "cast": [
+        {
+          "name": "Ananya Sharma",
+          "role": "Lead"
+        },
+        {
+          "name": "Daniel Park",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "During Diwali, a shy girl's paper lanterns come alive and lead her into a hidden world of friendly spirits.",
+      "shortSynopsis": "During Diwali, a shy girl's paper lanterns come alive and lead her into a hidden world of friendly spirits."
+    },
+    {
+      "slug": "hollow-pines",
+      "type": "MOVIE",
+      "name": "Hollow Pines",
+      "releaseYear": 2022,
+      "maturityRating": "A",
+      "genres": ["Horror"],
+      "moods": ["dark", "tense"],
+      "tags": ["survival"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Lucas Silva",
+          "role": "Lead"
+        },
+        {
+          "name": "Nora Wright",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "Snowed in at a remote mountain lodge, five friends realise that something is hunting them from inside the walls.",
+      "shortSynopsis": "Snowed in at a remote mountain lodge, five friends realise that something is hunting them from inside the walls."
+    },
+    {
+      "slug": "the-second-verdict",
+      "type": "MOVIE",
+      "name": "The Second Verdict",
+      "releaseYear": 2021,
+      "maturityRating": "UA13",
+      "genres": ["Drama", "Crime"],
+      "moods": ["thought-provoking", "tense"],
+      "tags": ["courtroom"],
+      "languages": ["en", "hi"],
+      "cast": [
+        {
+          "name": "Meera Kapoor",
+          "role": "Lead"
+        },
+        {
+          "name": "Arjun Iyer",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A young public defender takes on the retrial of a man she believes was wrongly convicted twenty years ago.",
+      "shortSynopsis": "A young public defender takes on the retrial of a man she believes was wrongly convicted twenty years ago."
+    },
+    {
+      "slug": "code-of-kin",
+      "type": "SERIES",
+      "name": "Code of Kin",
+      "releaseYear": 2024,
+      "maturityRating": "UA13",
+      "genres": ["Sci-Fi", "Drama"],
+      "moods": ["thought-provoking", "mind-bending"],
+      "tags": ["artificial intelligence", "family secrets"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Priya Bose",
+          "role": "Lead"
+        },
+        {
+          "name": "Min-jun Park",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "An AI researcher discovers that the companion chatbot she built for her ageing father has started making decisions of its own.",
+      "shortSynopsis": "An AI researcher discovers that the companion chatbot she built for her ageing father has started making decisions of its own."
+    },
+    {
+      "slug": "road-to-ladakh",
+      "type": "MOVIE",
+      "name": "Road to Ladakh",
+      "releaseYear": 2023,
+      "maturityRating": "UA13",
+      "genres": ["Adventure", "Comedy"],
+      "moods": ["funny", "nostalgic"],
+      "tags": ["road trip", "friendship"],
+      "languages": ["hi"],
+      "cast": [
+        {
+          "name": "Kabir Mehta",
+          "role": "Lead"
+        },
+        {
+          "name": "Rohan Sharma",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "Three college friends ride vintage motorcycles from Delhi to Ladakh to scatter the ashes of the friend who planned the trip.",
+      "shortSynopsis": "Three college friends ride vintage motorcycles from Delhi to Ladakh to scatter the ashes of the friend who planned the trip."
+    },
+    {
+      "slug": "sixty-four-squares",
+      "type": "MOVIE",
+      "name": "Sixty-Four Squares",
+      "releaseYear": 2022,
+      "maturityRating": "U",
+      "genres": ["Drama"],
+      "moods": ["inspiring", "uplifting"],
+      "tags": ["underdog", "coming of age"],
+      "languages": ["ta", "en"],
+      "cast": [
+        {
+          "name": "Aarav Nair",
+          "role": "Lead"
+        },
+        {
+          "name": "Leila Khan",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A twelve-year-old chess prodigy from a Chennai slum fights her way to the world junior championship.",
+      "shortSynopsis": "A twelve-year-old chess prodigy from a Chennai slum fights her way to the world junior championship."
+    },
+    {
+      "slug": "again-at-the-wedding",
+      "type": "MOVIE",
+      "name": "Again, at the Wedding",
+      "releaseYear": 2023,
+      "maturityRating": "UA7",
+      "genres": ["Romance", "Comedy", "Fantasy"],
+      "moods": ["romantic", "funny"],
+      "tags": ["time travel", "wedding"],
+      "languages": ["hi", "en"],
+      "cast": [
+        {
+          "name": "Isha Kapoor",
+          "role": "Lead"
+        },
+        {
+          "name": "Sofia Garcia",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A wedding photographer is stuck reliving her ex-boyfriend's wedding day until she finally gets it right.",
+      "shortSynopsis": "A wedding photographer is stuck reliving her ex-boyfriend's wedding day until she finally gets it right."
+    },
+    {
+      "slug": "deep-freeze",
+      "type": "MOVIE",
+      "name": "Deep Freeze",
+      "releaseYear": 2020,
+      "maturityRating": "UA13",
+      "genres": ["Thriller", "Adventure"],
+      "moods": ["tense", "suspenseful"],
+      "tags": ["survival"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Daniel Okafor",
+          "role": "Lead"
+        },
+        {
+          "name": "Camille Wright",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "An Antarctic research team is cut off by a storm after their supply plane disappears.",
+      "shortSynopsis": "An Antarctic research team is cut off by a storm after their supply plane disappears."
+    },
+    {
+      "slug": "blue-notes",
+      "type": "MOVIE",
+      "name": "Blue Notes",
+      "releaseYear": 2019,
+      "maturityRating": "UA7",
+      "genres": ["Drama"],
+      "moods": ["nostalgic", "romantic"],
+      "tags": ["music"],
+      "languages": ["en", "hi"],
+      "cast": [
+        {
+          "name": "Sam Fernandes",
+          "role": "Lead"
+        },
+        {
+          "name": "Hiro Mehta",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A struggling jazz trumpeter in 1960s Bombay gets one shot at playing with a visiting American legend.",
+      "shortSynopsis": "A struggling jazz trumpeter in 1960s Bombay gets one shot at playing with a visiting American legend."
+    },
+    {
+      "slug": "street-kitchens",
+      "type": "SERIES",
+      "name": "Street Kitchens",
+      "releaseYear": 2021,
+      "maturityRating": "U",
+      "genres": ["Documentary"],
+      "moods": ["feel-good", "inspiring"],
+      "tags": ["food"],
+      "languages": ["hi", "ta", "en"],
+      "cast": [
+        {
+          "name": "Priya Nair",
+          "role": "Lead"
+        },
+        {
+          "name": "Vikram Reddy",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "The families behind India's legendary street-food stalls, from Amritsar kulchas to Chennai dosas.",
+      "shortSynopsis": "The families behind India's legendary street-food stalls, from Amritsar kulchas to Chennai dosas."
+    },
+    {
+      "slug": "midnight-signal",
+      "type": "MOVIE",
+      "name": "Midnight Signal",
+      "releaseYear": 2022,
+      "maturityRating": "UA13",
+      "genres": ["Mystery", "Sci-Fi"],
+      "moods": ["mind-bending", "suspenseful"],
+      "tags": ["time travel", "music"],
+      "languages": ["en", "kn"],
+      "cast": [
+        {
+          "name": "Zoya Iyer",
+          "role": "Lead"
+        },
+        {
+          "name": "Lucas Park",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A late-night radio host in Bengaluru starts receiving calls from listeners who are living thirty years in the past.",
+      "shortSynopsis": "A late-night radio host in Bengaluru starts receiving calls from listeners who are living thirty years in the past."
+    },
+    {
+      "slug": "harbour-lights",
+      "type": "SERIES",
+      "name": "Harbour Lights",
+      "releaseYear": 2023,
+      "maturityRating": "UA16",
+      "genres": ["Crime", "Drama"],
+      "moods": ["dark", "suspenseful"],
+      "tags": ["detective"],
+      "languages": ["ml", "en"],
+      "cast": [
+        {
+          "name": "Ananya Fernandes",
+          "role": "Lead"
+        },
+        {
+          "name": "Kabir Nair",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A customs officer at the Kochi port uncovers a smuggling ring run from inside her own department.",
+      "shortSynopsis": "A customs officer at the Kochi port uncovers a smuggling ring run from inside her own department."
+    },
+    {
+      "slug": "tiny-astronauts",
+      "type": "MOVIE",
+      "name": "Tiny Astronauts",
+      "releaseYear": 2021,
+      "maturityRating": "U",
+      "genres": ["Animation", "Family", "Adventure"],
+      "moods": ["funny", "feel-good"],
+      "tags": ["space", "friendship"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Sofia Tanaka",
+          "role": "Lead"
+        },
+        {
+          "name": "Mateo Bose",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "Three pet hamsters build a rocket out of junk to reach the moon before the summer holidays end.",
+      "shortSynopsis": "Three pet hamsters build a rocket out of junk to reach the moon before the summer holidays end."
+    },
+    {
+      "slug": "the-haveli",
+      "type": "MOVIE",
+      "name": "The Haveli",
+      "releaseYear": 2024,
+      "maturityRating": "A",
+      "genres": ["Horror", "Mystery"],
+      "moods": ["dark", "tense"],
+      "tags": ["family secrets"],
+      "languages": ["hi"],
+      "cast": [
+        {
+          "name": "Rohan Kapoor",
+          "role": "Lead"
+        },
+        {
+          "name": "Meera Khan",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A family moves into their ancestral haveli in Rajasthan, where a sealed room hides a century-old curse.",
+      "shortSynopsis": "A family moves into their ancestral haveli in Rajasthan, where a sealed room hides a century-old curse."
+    },
+    {
+      "slug": "seven-raiders",
+      "type": "MOVIE",
+      "name": "Seven Raiders",
+      "releaseYear": 2022,
+      "maturityRating": "UA7",
+      "genres": ["Action", "Drama"],
+      "moods": ["inspiring", "uplifting"],
+      "tags": ["sports", "underdog"],
+      "languages": ["hi"],
+      "cast": [
+        {
+          "name": "Arjun Reddy",
+          "role": "Lead"
+        },
+        {
+          "name": "Isha Silva",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A village kabaddi team with borrowed shoes and no coach takes on the state champions.",
+      "shortSynopsis": "A village kabaddi team with borrowed shoes and no coach takes on the state champions."
+    },
+    {
+      "slug": "the-inheritance",
+      "type": "SERIES",
+      "name": "The Inheritance",
+      "releaseYear": 2023,
+      "maturityRating": "UA13",
+      "genres": ["Drama", "Mystery"],
+      "moods": ["suspenseful", "thought-provoking"],
+      "tags": ["family secrets"],
+      "languages": ["en", "hi"],
+      "cast": [
+        {
+          "name": "Leila Mehta",
+          "role": "Lead"
+        },
+        {
+          "name": "Daniel Iyer",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "Four siblings come home for the reading of their father's will and learn that he had a second family.",
+      "shortSynopsis": "Four siblings come home for the reading of their father's will and learn that he had a second family."
+    },
+    {
+      "slug": "forty-eight-hours",
+      "type": "MOVIE",
+      "name": "Forty-Eight Hours",
+      "releaseYear": 2021,
+      "maturityRating": "UA16",
+      "genres": ["Thriller"],
+      "moods": ["tense", "suspenseful"],
+      "tags": ["based on a true story"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Nora Kapoor",
+          "role": "Lead"
+        },
+        {
+          "name": "Vikram Silva",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "An investigative journalist has two days to expose a pharmaceutical cover-up before her source is silenced.",
+      "shortSynopsis": "An investigative journalist has two days to expose a pharmaceutical cover-up before her source is silenced."
+    },
+    {
+      "slug": "ember-and-scale",
+      "type": "MOVIE",
+      "name": "Ember and Scale",
+      "releaseYear": 2024,
+      "maturityRating": "UA7",
+      "genres": ["Fantasy", "Adventure"],
+      "moods": ["uplifting", "heartwarming"],
+      "tags": ["friendship"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Mateo Wright",
+          "role": "Lead"
+        },
+        {
+          "name": "Ananya Park",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A blacksmith's apprentice befriends the last living dragon and must hide it from the king's hunters.",
+      "shortSynopsis": "A blacksmith's apprentice befriends the last living dragon and must hide it from the king's hunters."
+    },
+    {
+      "slug": "open-mic",
+      "type": "MOVIE",
+      "name": "Open Mic",
+      "releaseYear": 2023,
+      "maturityRating": "UA13",
+      "genres": ["Comedy", "Drama"],
+      "moods": ["funny", "feel-good"],
+      "tags": ["music"],
+      "languages": ["hi", "en"],
+      "cast": [
+        {
+          "name": "Sam Sharma",
+          "role": "Lead"
+        },
+        {
+          "name": "Zoya Fernandes",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A shy accountant secretly tries stand-up comedy on Mumbai's open-mic circuit without telling his family.",
+      "shortSynopsis": "A shy accountant secretly tries stand-up comedy on Mumbai's open-mic circuit without telling his family."
+    },
+    {
+      "slug": "letters-from-the-front",
+      "type": "MOVIE",
+      "name": "Letters from the Front",
+      "releaseYear": 2020,
+      "maturityRating": "UA13",
+      "genres": ["Drama"],
+      "moods": ["nostalgic", "thought-provoking"],
+      "tags": ["based on a true story"],
+      "languages": ["en", "ne"],
+      "cast": [
+        {
+          "name": "Kabir Tanaka",
+          "role": "Lead"
+        },
+        {
+          "name": "Priya Wright",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A Gurkha soldier writes home to his daughter throughout the Second World War; the letters arrive years later.",
+      "shortSynopsis": "A Gurkha soldier writes home to his daughter throughout the Second World War; the letters arrive years later."
+    },
+    {
+      "slug": "above-the-ghats",
+      "type": "MOVIE",
+      "name": "Above the Ghats",
+      "releaseYear": 2022,
+      "maturityRating": "U",
+      "genres": ["Documentary"],
+      "moods": ["thought-provoking", "inspiring"],
+      "tags": ["nature"],
+      "languages": ["en", "ml"],
+      "cast": [
+        {
+          "name": "Hiro Nair",
+          "role": "Lead"
+        },
+        {
+          "name": "Leila Bose",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A year in the Western Ghats rainforest, filmed from the treetops through four monsoons of change.",
+      "shortSynopsis": "A year in the Western Ghats rainforest, filmed from the treetops through four monsoons of change."
+    },
+    {
+      "slug": "root-access",
+      "type": "MOVIE",
+      "name": "Root Access",
+      "releaseYear": 2023,
+      "maturityRating": "UA16",
+      "genres": ["Thriller", "Crime"],
+      "moods": ["tense", "suspenseful"],
+      "tags": ["artificial intelligence"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Isha Okafor",
+          "role": "Lead"
+        },
+        {
+          "name": "Lucas Mehta",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A teenage hacker is blackmailed into breaking into the bank where her mother works.",
+      "shortSynopsis": "A teenage hacker is blackmailed into breaking into the bank where her mother works."
+    },
+    {
+      "slug": "stars-between-us",
+      "type": "MOVIE",
+      "name": "Stars Between Us",
+      "releaseYear": 2024,
+      "maturityRating": "UA13",
+      "genres": ["Romance", "Sci-Fi"],
+      "moods": ["romantic", "thought-provoking"],
+      "tags": ["space"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Camille Reddy",
+          "role": "Lead"
+        },
+        {
+          "name": "Arjun Garcia",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "Two astronauts on a two-year Mars mission fall in love, knowing that one of them has to stay behind.",
+      "shortSynopsis": "Two astronauts on a two-year Mars mission fall in love, knowing that one of them has to stay behind."
+    },
+    {
+      "slug": "aunty-investigates",
+      "type": "SERIES",
+      "name": "Aunty Investigates",
+      "releaseYear": 2022,
+      "maturityRating": "UA13",
+      "genres": ["Comedy", "Mystery"],
+      "moods": ["funny", "suspenseful"],
+      "tags": ["detective", "small town"],
+      "languages": ["en", "hi"],
+      "cast": [
+        {
+          "name": "Meera Sharma",
+          "role": "Lead"
+        },
+        {
+          "name": "Daniel Fernandes",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A nosy retired schoolteacher solves murders in her Shimla housing society, much to the local police's annoyance.",
+      "shortSynopsis": "A nosy retired schoolteacher solves murders in her Shimla housing society, much to the local police's annoyance."
+    },
+    {
+      "slug": "scrap",
+      "type": "MOVIE",
+      "name": "Scrap",
+      "releaseYear": 2021,
+      "maturityRating": "U",
+      "genres": ["Animation", "Family", "Sci-Fi"],
+      "moods": ["heartwarming", "feel-good"],
+      "tags": ["artificial intelligence", "friendship"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Aarav Park",
+          "role": "Lead"
+        },
+        {
+          "name": "Sofia Iyer",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A lonely boy repairs a scrapyard robot that still remembers everything about the family who owned it.",
+      "shortSynopsis": "A lonely boy repairs a scrapyard robot that still remembers everything about the family who owned it."
+    },
+    {
+      "slug": "clockwork",
+      "type": "MOVIE",
+      "name": "Clockwork",
+      "releaseYear": 2020,
+      "maturityRating": "UA16",
+      "genres": ["Action", "Thriller"],
+      "moods": ["tense", "suspenseful"],
+      "tags": ["heist"],
+      "languages": ["en", "fr"],
+      "cast": [
+        {
+          "name": "Lucas Dubois",
+          "role": "Lead"
+        },
+        {
+          "name": "Vikram Kapoor",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A retired safecracker is forced into one last museum heist to free his kidnapped son.",
+      "shortSynopsis": "A retired safecracker is forced into one last museum heist to free his kidnapped son."
+    },
+    {
+      "slug": "tidewater",
+      "type": "MOVIE",
+      "name": "Tidewater",
+      "releaseYear": 2023,
+      "maturityRating": "UA7",
+      "genres": ["Drama"],
+      "moods": ["inspiring", "uplifting"],
+      "tags": ["sports", "underdog", "coming of age"],
+      "languages": ["ml"],
+      "cast": [
+        {
+          "name": "Ananya Nair",
+          "role": "Lead"
+        },
+        {
+          "name": "Rohan Bose",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A fisherman's daughter in Kerala defies her village to become the country's first professional surfer.",
+      "shortSynopsis": "A fisherman's daughter in Kerala defies her village to become the country's first professional surfer."
+    },
+    {
+      "slug": "visitors-from-upstairs",
+      "type": "MOVIE",
+      "name": "Visitors from Upstairs",
+      "releaseYear": 2022,
+      "maturityRating": "UA7",
+      "genres": ["Comedy", "Sci-Fi"],
+      "moods": ["funny", "feel-good"],
+      "tags": ["aliens", "small town"],
+      "languages": ["hi"],
+      "cast": [
+        {
+          "name": "Kabir Garcia",
+          "role": "Lead"
+        },
+        {
+          "name": "Isha Wright",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A family of aliens moves into a Delhi apartment block and tries very hard to seem normal to the neighbours.",
+      "shortSynopsis": "A family of aliens moves into a Delhi apartment block and tries very hard to seem normal to the neighbours."
+    },
+    {
+      "slug": "eight-thousand-metres",
+      "type": "MOVIE",
+      "name": "Eight Thousand Metres",
+      "releaseYear": 2024,
+      "maturityRating": "UA7",
+      "genres": ["Documentary", "Adventure"],
+      "moods": ["inspiring", "tense"],
+      "tags": ["survival", "based on a true story"],
+      "languages": ["en", "hi"],
+      "cast": [
+        {
+          "name": "Priya Silva",
+          "role": "Lead"
+        },
+        {
+          "name": "Meera Tanaka",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "The first all-women team from India attempts to climb K2 without supplementary oxygen.",
+      "shortSynopsis": "The first all-women team from India attempts to climb K2 without supplementary oxygen."
+    },
+    {
+      "slug": "red-hours",
+      "type": "MOVIE",
+      "name": "Red Hours",
+      "releaseYear": 2023,
+      "maturityRating": "A",
+      "genres": ["Horror", "Crime"],
+      "moods": ["dark", "tense"],
+      "tags": ["detective"],
+      "languages": ["hi", "en"],
+      "cast": [
+        {
+          "name": "Vikram Khan",
+          "role": "Lead"
+        },
+        {
+          "name": "Nora Park",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A detective hunting a killer on Mumbai's late-night local trains begins to suspect the killer is not human.",
+      "shortSynopsis": "A detective hunting a killer on Mumbai's late-night local trains begins to suspect the killer is not human."
+    },
+    {
+      "slug": "pointe",
+      "type": "MOVIE",
+      "name": "Pointe",
+      "releaseYear": 2021,
+      "maturityRating": "UA7",
+      "genres": ["Romance", "Drama"],
+      "moods": ["romantic", "inspiring"],
+      "tags": ["music"],
+      "languages": ["en", "fr"],
+      "cast": [
+        {
+          "name": "Sofia Dubois",
+          "role": "Lead"
+        },
+        {
+          "name": "Sam Okafor",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A ballet dancer recovering from a career-threatening injury falls for the physiotherapist who helps her back onto the stage.",
+      "shortSynopsis": "A ballet dancer recovering from a career-threatening injury falls for the physiotherapist who helps her back onto the stage."
+    },
+    {
+      "slug": "are-we-there-yet",
+      "type": "MOVIE",
+      "name": "Are We There Yet, Papa?",
+      "releaseYear": 2022,
+      "maturityRating": "U",
+      "genres": ["Comedy", "Family"],
+      "moods": ["funny", "heartwarming"],
+      "tags": ["road trip", "wedding"],
+      "languages": ["hi"],
+      "cast": [
+        {
+          "name": "Rohan Mehta",
+          "role": "Lead"
+        },
+        {
+          "name": "Leila Garcia",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A frazzled father drives his three children and their grumpy grandmother across Rajasthan to a cousin's wedding.",
+      "shortSynopsis": "A frazzled father drives his three children and their grumpy grandmother across Rajasthan to a cousin's wedding."
+    },
+    {
+      "slug": "phase-shift",
+      "type": "MOVIE",
+      "name": "Phase Shift",
+      "releaseYear": 2024,
+      "maturityRating": "UA13",
+      "genres": ["Sci-Fi", "Action"],
+      "moods": ["mind-bending", "tense"],
+      "tags": ["heist", "time travel"],
+      "languages": ["en"],
+      "cast": [
+        {
+          "name": "Daniel Reddy",
+          "role": "Lead"
+        },
+        {
+          "name": "Hiro Wright",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A crew steals a prototype quantum computer that lets them see ten seconds into the future.",
+      "shortSynopsis": "A crew steals a prototype quantum computer that lets them see ten seconds into the future."
+    },
+    {
+      "slug": "the-cartographer",
+      "type": "MOVIE",
+      "name": "The Cartographer",
+      "releaseYear": 2019,
+      "maturityRating": "UA7",
+      "genres": ["Adventure", "Drama"],
+      "moods": ["inspiring", "nostalgic"],
+      "tags": ["based on a true story"],
+      "languages": ["en", "hi"],
+      "cast": [
+        {
+          "name": "Arjun Bose",
+          "role": "Lead"
+        },
+        {
+          "name": "Camille Park",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "In 1850 a young Indian surveyor joins the expedition that measures the height of the world's tallest mountain.",
+      "shortSynopsis": "In 1850 a young Indian surveyor joins the expedition that measures the height of the world's tallest mountain."
+    },
+    {
+      "slug": "fusion-kitchen",
+      "type": "MOVIE",
+      "name": "Fusion Kitchen",
+      "releaseYear": 2023,
+      "maturityRating": "UA7",
+      "genres": ["Romance", "Comedy"],
+      "moods": ["romantic", "funny"],
+      "tags": ["food"],
+      "languages": ["ko", "hi", "en"],
+      "cast": [
+        {
+          "name": "Min-jun Tanaka",
+          "role": "Lead"
+        },
+        {
+          "name": "Zoya Sharma",
+          "role": "Director"
+        }
+      ],
+      "synopsis": "A Korean chef and a Punjabi food critic who loathe each other are forced to run a fusion restaurant together.",
+      "shortSynopsis": "A Korean chef and a Punjabi food critic who loathe each other are forced to run a fusion restaurant together."
+    }
+  ]
+}

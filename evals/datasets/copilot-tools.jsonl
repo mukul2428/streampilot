@@ -1,0 +1,33 @@
+{"id": "copilot-001", "question": "Find thrillers about a heist", "role": "editor", "expected": {"agents": ["search"], "firstTools": ["semantic_search"]}}
+{"id": "copilot-002", "question": "Do we have anything like Orbit of Silence?", "role": "editor", "expected": {"agents": ["search"], "firstTools": ["semantic_search", "search_similar_titles"]}}
+{"id": "copilot-003", "question": "Show me feel-good family movies", "role": "editor", "expected": {"agents": ["search"], "firstTools": ["semantic_search"]}}
+{"id": "copilot-004", "question": "Who is in the cast of The Glass Garden, and what is it about?", "role": "editor", "expected": {"agents": ["search"], "firstTools": ["semantic_search", "get_title"]}}
+{"id": "copilot-005", "question": "Recommend titles similar to title 6f1c2b3a-4d5e-4f60-8a71-b2c3d4e5f601", "role": "editor", "expected": {"agents": ["search"], "firstTools": ["search_similar_titles"]}}
+{"id": "copilot-006", "question": "Which movies are about cricket?", "role": "editor", "expected": {"agents": ["search"], "firstTools": ["semantic_search"]}}
+{"id": "copilot-007", "question": "Get the full catalog record for title 0a9b8c7d-6e5f-4a3b-9c2d-1e0f2a3b4c02", "role": "editor", "expected": {"agents": ["search"], "firstTools": ["get_title"]}}
+{"id": "copilot-008", "question": "Any documentaries about nature or the ocean?", "role": "editor", "expected": {"agents": ["search"], "firstTools": ["semantic_search"]}}
+{"id": "copilot-009", "question": "How many plays did The Last Over get this week?", "role": "editor", "expected": {"agents": ["analytics"], "firstTools": ["semantic_search", "get_title_analytics"]}}
+{"id": "copilot-010", "question": "What are the most common playback errors in the last 7 days?", "role": "editor", "expected": {"agents": ["analytics"], "firstTools": ["get_top_errors"]}}
+{"id": "copilot-011", "question": "How much have we spent on AI models this week?", "role": "editor", "expected": {"agents": ["analytics"], "firstTools": ["get_ai_usage"]}}
+{"id": "copilot-012", "question": "Show playback stats for title 7d6c5b4a-3e2f-4d1c-8b0a-9f8e7d6c5b03 over the last 14 days", "role": "editor", "expected": {"agents": ["analytics"], "firstTools": ["get_title_analytics"]}}
+{"id": "copilot-013", "question": "Which titles are most affected by playback errors right now?", "role": "editor", "expected": {"agents": ["analytics"], "firstTools": ["get_top_errors"]}}
+{"id": "copilot-014", "question": "How often did the guardrails block a question recently?", "role": "editor", "expected": {"agents": ["analytics"], "firstTools": ["get_ai_usage"]}}
+{"id": "copilot-015", "question": "What is the average startup time for Night Market?", "role": "editor", "expected": {"agents": ["analytics"], "firstTools": ["semantic_search", "get_title_analytics"]}}
+{"id": "copilot-016", "question": "How much money did the semantic cache save us?", "role": "editor", "expected": {"agents": ["analytics"], "firstTools": ["get_ai_usage"]}}
+{"id": "copilot-017", "question": "Write a better synopsis for title 6f1c2b3a-4d5e-4f60-8a71-b2c3d4e5f601", "role": "editor", "expected": {"agents": ["metadata"], "firstTools": ["propose_metadata", "get_title"]}}
+{"id": "copilot-018", "question": "Suggest genres and moods for Flour Power", "role": "editor", "expected": {"agents": ["metadata"], "firstTools": ["semantic_search", "propose_metadata"]}}
+{"id": "copilot-019", "question": "Add the tag 'monsoon' to title 0a9b8c7d-6e5f-4a3b-9c2d-1e0f2a3b4c02", "role": "editor", "expected": {"agents": ["metadata"], "firstTools": ["update_title_tags"]}}
+{"id": "copilot-020", "question": "Remove the tag 'heist' from Night Market", "role": "editor", "expected": {"agents": ["metadata"], "firstTools": ["semantic_search", "update_title_tags"]}}
+{"id": "copilot-021", "question": "What does our style guide say about synopsis length?", "role": "editor", "expected": {"agents": ["metadata", "moderation"], "firstTools": ["retrieve_guidelines"]}}
+{"id": "copilot-022", "question": "Propose new metadata for title 7d6c5b4a-3e2f-4d1c-8b0a-9f8e7d6c5b03", "role": "editor", "expected": {"agents": ["metadata"], "firstTools": ["propose_metadata"]}}
+{"id": "copilot-023", "question": "Generate tags for The Cartographer", "role": "editor", "expected": {"agents": ["metadata"], "firstTools": ["semantic_search", "propose_metadata"]}}
+{"id": "copilot-024", "question": "Check title 6f1c2b3a-4d5e-4f60-8a71-b2c3d4e5f601 against the editorial guidelines", "role": "editor", "expected": {"agents": ["moderation"], "firstTools": ["moderate_title"]}}
+{"id": "copilot-025", "question": "Is UA7 the right maturity rating for Hollow Pines?", "role": "editor", "expected": {"agents": ["moderation"], "firstTools": ["semantic_search", "retrieve_guidelines", "moderate_title"]}}
+{"id": "copilot-026", "question": "Flag title 0a9b8c7d-6e5f-4a3b-9c2d-1e0f2a3b4c02: its poster shows a phone number", "role": "editor", "expected": {"agents": ["moderation"], "firstTools": ["flag_issue"]}}
+{"id": "copilot-027", "question": "What do the guidelines say about ratings for horror?", "role": "editor", "expected": {"agents": ["moderation", "metadata"], "firstTools": ["retrieve_guidelines"]}}
+{"id": "copilot-028", "question": "Moderate Red Hours", "role": "editor", "expected": {"agents": ["moderation"], "firstTools": ["semantic_search", "moderate_title"]}}
+{"id": "copilot-029", "question": "Can a Family title be rated A?", "role": "editor", "expected": {"agents": ["moderation"], "firstTools": ["retrieve_guidelines"]}}
+{"id": "copilot-030", "question": "Report a problem with title 7d6c5b4a-3e2f-4d1c-8b0a-9f8e7d6c5b03: the synopsis gives away the ending", "role": "editor", "expected": {"agents": ["moderation"], "firstTools": ["flag_issue"]}}
+{"id": "copilot-031", "question": "Run a moderation check on The Haveli", "role": "editor", "expected": {"agents": ["moderation"], "firstTools": ["semantic_search", "moderate_title"]}}
+{"id": "copilot-032", "question": "Hi! What can you help me with?", "role": "editor", "expected": {"agents": ["search", "analytics", "metadata", "moderation"], "firstTools": []}}
+{"id": "copilot-033", "question": "Thanks, that's all for now.", "role": "editor", "expected": {"agents": ["search", "analytics", "metadata", "moderation"], "firstTools": []}}

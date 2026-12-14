@@ -64,6 +64,8 @@ class Services:
     jobs: AiJobHandlers
     jobs_consumer: SqsJobConsumer | None
     tracer: LangfuseTracer | None = None
+    # The copilot's LangGraph (None without a chat model); the evals drive it directly.
+    copilot_graph: CopilotGraph | None = None
 
     async def close(self) -> None:
         await self.http.aclose()
@@ -209,4 +211,5 @@ async def build_services(
         jobs=jobs,
         jobs_consumer=jobs_consumer,
         tracer=tracer,
+        copilot_graph=graph,
     )

@@ -1,0 +1,22 @@
+# Minimum scores for the evals (see evals/README.md). A run below any of them fails.
+# Set a little under the measured baseline, so a real regression fails but noise does not.
+fast:
+  search: # baseline 0.995 / 1.0 / 0.976 (bge-small-en-v1.5, hybrid with title match)
+    recall_at_5: 0.95
+    recall_at_10: 0.97
+    mrr: 0.9
+  moderation_rules: # deterministic: any change in the rules must come with dataset changes
+    verdict_accuracy: 1.0
+    block_precision: 1.0
+    attention_recall: 1.0
+# Baseline with Ollama qwen3:4b-instruct; model runs vary, so the margins are wider.
+llm:
+  copilot_tools: # baseline 0.94 / 0.97
+    routing_accuracy: 0.85
+    first_tool_accuracy: 0.85
+  moderation_model: # baseline precision 0.87 (false alarms on clean titles), recall 1.0
+    attention_precision: 0.75
+    reader_only_recall: 0.85
+  enrichment_judge: # baseline 5.0: the judge is lenient, so this only catches collapses
+    mean_score: 4.0
+    valid_proposal_rate: 0.85
