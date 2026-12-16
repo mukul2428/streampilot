@@ -151,9 +151,16 @@ export class EntitlementRepository {
   // ---- everything for one user ---------------------------------------------
 
   /** One Query returns the whole user partition: profile, grants, devices, slots. */
-  async loadUser(
-    userId: string,
-  ): Promise<{ grants: TitleGrant[]; devices: Device[]; slots: StreamSlot[] }> {
+  /**
+   * Everything stored for a user, in one Query: the whole partition holds the profile, grants,
+   * devices and stream slots (single-table design). `profile` is undefined for a new user.
+   */
+  async loadUser(userId: string): Promise<{
+    profile: Profile | undefined;
+    grants: TitleGrant[];
+    devices: Device[];
+    slots: StreamSlot[];
+  }> {
     const items: Item[] = [];
     let startKey: Record<string, unknown> | undefined;
     do {
@@ -171,7 +178,9 @@ export class EntitlementRepository {
     } while (startKey);
 
     const bySk = (prefix: string) => items.filter((item) => String(item.SK).startsWith(prefix));
+    const profile = items.find((item) => item.SK === PROFILE_SK);
     return {
+      profile: profile ? toProfile(profile) : undefined,
       grants: bySk('ENT#').map(toGrant),
       devices: bySk('DEVICE#').map(toDevice),
       slots: bySk('SESSION#').map(toSlot),

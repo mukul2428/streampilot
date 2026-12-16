@@ -63,8 +63,12 @@ export class EntitlementService {
 
   /** Batch check: one profile read and one partition query, whatever the number of titles. */
   async check(userId: string, titleIds: string[], deviceId?: string): Promise<CheckResponseDto> {
-    const profile = await this.repository.getOrCreateProfile(userId, this.env.DEFAULT_PLAN);
-    const { grants, devices } = await this.repository.loadUser(userId);
+    // One Query reads the profile with the grants and devices; only a first-time user needs a
+    // second call to create the profile.
+    const user = await this.repository.loadUser(userId);
+    const { grants, devices } = user;
+    const profile =
+      user.profile ?? (await this.repository.getOrCreateProfile(userId, this.env.DEFAULT_PLAN));
     const now = new Date();
     const deviceRegistered =
       deviceId === undefined ? undefined : devices.some((device) => device.deviceId === deviceId);
