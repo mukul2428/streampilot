@@ -8,7 +8,7 @@ import { gql, type TypedDocumentNode } from '@apollo/client';
 
 export type TitleType = 'MOVIE' | 'SERIES' | 'EPISODE';
 export type EntitlementReason =
-  'SUBSCRIPTION' | 'GRANT' | 'UPGRADE_REQUIRED' | 'DEVICE_NOT_REGISTERED';
+  'SUBSCRIPTION' | 'GRANT' | 'UPGRADE_REQUIRED' | 'DEVICE_NOT_REGISTERED' | 'UNAVAILABLE';
 export type Plan = 'FREE' | 'BASIC' | 'PREMIUM';
 export type DeviceType = 'WEB' | 'MOBILE' | 'SMART_TV' | 'STB';
 export type PlaybackEventType = 'BUFFERING' | 'ERROR' | 'COMPLETE' | 'BITRATE_CHANGE';

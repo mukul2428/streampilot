@@ -1,5 +1,6 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { Logger, UnauthorizedException } from '@nestjs/common';
 import { signInternalToken, type Principal } from '@streampilot/auth';
+import { CircuitOpenError, isDependencyFailure } from '@streampilot/resilience';
 import DataLoader from 'dataloader';
 import { type Request } from 'express';
 import { type Downstream } from '../downstream/clients';
@@ -30,6 +31,8 @@ export function toTitle(source: CatalogTitle): Title {
   });
   return title;
 }
+
+const logger = new Logger('RequestContext');
 
 /** Catalog and entitlement batch endpoints accept up to 100 ids per call. */
 const MAX_BATCH = 100;
@@ -92,12 +95,24 @@ export class RequestContext {
     return ids.map((id) => byId.get(id) ?? null);
   }
 
+  /**
+   * Entitlement of the user for each title. If the entitlement service is down (or its breaker
+   * is open) the page still renders: every title is locked with reason UNAVAILABLE. That fails
+   * closed, and playback checks rights again itself before it starts a session.
+   */
   private async loadEntitlements(titleIds: readonly string[]): Promise<Entitlement[]> {
-    const check = await this.downstream.check(
-      this.principal.userId,
-      titleIds,
-      await this.internalToken(),
-    );
+    let check: Awaited<ReturnType<Downstream['check']>>;
+    try {
+      check = await this.downstream.check(
+        this.principal.userId,
+        titleIds,
+        await this.internalToken(),
+      );
+    } catch (error) {
+      if (!(error instanceof CircuitOpenError) && !isDependencyFailure(error)) throw error;
+      logger.warn({ err: error }, 'Entitlement unavailable; showing titles as locked');
+      return titleIds.map(() => unavailableEntitlement());
+    }
     const byId = new Map(check.results.map((result) => [result.titleId, result]));
     return titleIds.map((titleId) => {
       const result = byId.get(titleId);
@@ -111,4 +126,11 @@ export class RequestContext {
       return entitlement;
     });
   }
+}
+
+function unavailableEntitlement(): Entitlement {
+  const entitlement = new Entitlement();
+  entitlement.entitled = false;
+  entitlement.reason = EntitlementReason.UNAVAILABLE;
+  return entitlement;
 }

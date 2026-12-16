@@ -93,7 +93,9 @@ export default async function TitlePage(props: PageProps<'/title/[slug]'>) {
             )}
             {!title.entitlement.entitled && (
               <p className="text-sm text-zinc-400">
-                Your plan does not include this title. Upgrade to watch it.
+                {title.entitlement.reason === 'UNAVAILABLE'
+                  ? "We can't check your plan right now. Please try again in a minute."
+                  : 'Your plan does not include this title. Upgrade to watch it.'}
               </p>
             )}
             {title.cast.length > 0 && (

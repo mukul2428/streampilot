@@ -36,7 +36,14 @@ export function TitleCard({ title, href, progress }: TitleCardProps) {
         )}
         <div className="absolute top-2 left-2 flex gap-1">
           {!entitlement.entitled && (
-            <Badge variant="locked" title="Not in your plan">
+            <Badge
+              variant="locked"
+              title={
+                entitlement.reason === 'UNAVAILABLE'
+                  ? "Can't check your plan right now"
+                  : 'Not in your plan'
+              }
+            >
               <Lock className="size-3" aria-hidden />
             </Badge>
           )}

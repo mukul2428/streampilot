@@ -9,6 +9,12 @@ export function EntitlementBadge({ entitlement }: { entitlement: Entitlement }) 
       return <Badge variant="success">Included in your plan</Badge>;
     case 'GRANT':
       return <Badge variant="brand">Free to watch</Badge>;
+    case 'UNAVAILABLE':
+      return (
+        <Badge variant="locked">
+          <Lock className="size-3" aria-hidden /> Can't check your plan right now
+        </Badge>
+      );
     default:
       return (
         <Badge variant="locked">

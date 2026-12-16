@@ -151,6 +151,11 @@ enum EntitlementReason {
   DEVICE_NOT_REGISTERED
   GRANT
   SUBSCRIPTION
+
+  """
+  Rights could not be checked right now (entitlement service down); try again later
+  """
+  UNAVAILABLE
   UPGRADE_REQUIRED
 }
 

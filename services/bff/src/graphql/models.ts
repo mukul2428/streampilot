@@ -70,8 +70,18 @@ export enum EntitlementReason {
   GRANT = 'GRANT',
   UPGRADE_REQUIRED = 'UPGRADE_REQUIRED',
   DEVICE_NOT_REGISTERED = 'DEVICE_NOT_REGISTERED',
+  /** The entitlement service could not be reached: locked for now (fail closed). */
+  UNAVAILABLE = 'UNAVAILABLE',
 }
-registerEnumType(EntitlementReason, { name: 'EntitlementReason' });
+registerEnumType(EntitlementReason, {
+  name: 'EntitlementReason',
+  valuesMap: {
+    UNAVAILABLE: {
+      description:
+        'Rights could not be checked right now (entitlement service down); try again later',
+    },
+  },
+});
 
 export enum PlaybackEventType {
   BUFFERING = 'BUFFERING',
