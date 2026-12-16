@@ -38,3 +38,6 @@ cdk.out/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# k6 run summaries (load/run.sh)
+load/results/
