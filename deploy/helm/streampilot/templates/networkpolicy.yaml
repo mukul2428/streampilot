@@ -1,0 +1,24 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- range $name, $svc := .Values.services }}
+{{- if and (ne $svc.enabled false) (not $svc.public) }}
+---
+# {{ $name }} is internal: only pods in this namespace may call it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "streampilot.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "streampilot.selector" (dict "root" $ "name" $name) | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - port: {{ $svc.port }}
+{{- end }}
+{{- end }}
+{{- end }}

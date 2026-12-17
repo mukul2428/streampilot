@@ -1,0 +1,26 @@
+{{- range $name, $svc := .Values.services }}
+{{- if and (ne $svc.enabled false) $svc.autoscaling $svc.autoscaling.enabled }}
+---
+# Scales on CPU, like the ECS service it replaces (needs metrics-server in the cluster).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "streampilot.labels" $ | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ $svc.autoscaling.minReplicas }}
+  maxReplicas: {{ $svc.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $svc.autoscaling.cpuPercent }}
+{{- end }}
+{{- end }}

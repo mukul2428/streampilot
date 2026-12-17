@@ -1,0 +1,10 @@
+apiVersion: v2
+name: streampilot
+description: >-
+  StreamPilot's application services on Kubernetes: the two Next.js apps, the BFF, the
+  domain services, the AI service and the MCP server. Databases, Redis, the event bus,
+  Keycloak/Cognito and Camunda stay outside the chart (managed services, or docker compose
+  when the cluster is local).
+type: application
+version: 0.1.0
+appVersion: '0.1.0'

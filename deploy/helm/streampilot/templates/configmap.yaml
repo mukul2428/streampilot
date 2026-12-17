@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: streampilot-common
+  labels:
+    {{- include "streampilot.labels" . | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.commonEnv }}
+  {{- if not (or (kindIs "invalid" $value) (eq (toString $value) "")) }}
+  {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
+  {{- end }}

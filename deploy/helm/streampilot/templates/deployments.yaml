@@ -1,0 +1,104 @@
+{{- /* One Deployment, Service and ServiceAccount per entry in .Values.services. */ -}}
+{{- range $name, $svc := .Values.services }}
+{{- if ne $svc.enabled false }}
+{{- $probes := $svc.probes | default (dict "live" "/health/live" "ready" "/health/ready") }}
+{{- $autoscaled := and $svc.autoscaling $svc.autoscaling.enabled }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "streampilot.labels" $ | nindent 4 }}
+  {{- with ($svc.serviceAccount).annotations }}
+  # On EKS: the IAM role this service assumes (IRSA), e.g. eks.amazonaws.com/role-arn.
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "streampilot.labels" $ | nindent 4 }}
+spec:
+  type: {{ ($svc.service).type | default "ClusterIP" }}
+  selector:
+    {{- include "streampilot.selector" (dict "root" $ "name" $name) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+      {{- with ($svc.service).nodePort }}
+      nodePort: {{ . }}
+      {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "streampilot.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  {{- if not $autoscaled }}
+  replicas: {{ $svc.replicas | default 1 }}
+  {{- end }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "streampilot.selector" (dict "root" $ "name" $name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "streampilot.labels" $ | nindent 8 }}
+        app.kubernetes.io/name: {{ $name }}
+      annotations:
+        # Roll the pods when the shared environment changes.
+        checksum/common-env: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      securityContext:
+        # The images name their user (node, app); Kubernetes needs the number to check it.
+        runAsUser: {{ $svc.runAsUser | default 1000 }}
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: {{ $name }}
+          image: {{ include "streampilot.image" (dict "root" $ "name" ($svc.image | default $name)) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+          envFrom:
+            - configMapRef:
+                name: streampilot-common
+          env:
+            - name: SERVICE_NAME
+              value: {{ $name | quote }}
+            - name: PORT
+              value: {{ $svc.port | quote }}
+            {{- include "streampilot.env" (dict "root" $ "env" $svc.env "secretEnv" $svc.secretEnv) | nindent 12 }}
+          # Started once the live endpoint answers; until then the other probes wait.
+          startupProbe:
+            httpGet: { path: {{ $probes.live }}, port: http }
+            periodSeconds: 5
+            failureThreshold: {{ div ($svc.startupSeconds | default 60) 5 }}
+          livenessProbe:
+            httpGet: { path: {{ $probes.live }}, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 3
+          # Ready also checks the service's dependencies: traffic only once they answer.
+          readinessProbe:
+            httpGet: { path: {{ $probes.ready }}, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml ($svc.resources | default (get $.Values.resources ($svc.resourceProfile | default "node"))) | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+{{- end }}
+{{- end }}

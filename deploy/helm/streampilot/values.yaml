@@ -1,0 +1,211 @@
+# StreamPilot on Kubernetes. These defaults describe a cloud cluster (EKS) next to the managed
+# services the CDK app creates; values-kind.yaml points the same chart at docker compose.
+#
+# Every service is a Deployment, a Service and a ServiceAccount named after it, so services
+# reach each other as http://<name>:<port>, exactly as on ECS Service Connect. One release per
+# namespace.
+
+image:
+  # Prefix for every image: "<registry>/streampilot/<service>:<tag>". Empty means local images.
+  registry: 123456789012.dkr.ecr.us-east-1.amazonaws.com
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# A Secret the chart reads but never creates: on EKS the External Secrets Operator copies it
+# from Secrets Manager; scripts/kind-up.sh creates it locally. Keys are listed per service
+# under secretEnv (env var name: key in this Secret).
+secretName: streampilot
+
+# Environment every service gets, from one ConfigMap.
+commonEnv:
+  NODE_ENV: production
+  LOG_LEVEL: info
+  AWS_REGION: us-east-1
+  EVENT_BUS_NAME: streampilot
+  # The OpenTelemetry collector and Camunda come from their own charts on a cloud cluster.
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+
+# Internal services accept traffic from this namespace only; public ones (public: true)
+# from anywhere, because an ingress controller or load balancer sits in front of them.
+networkPolicy:
+  enabled: true
+
+ingress:
+  enabled: true
+  # AWS Load Balancer Controller: one internet-facing ALB, TLS from ACM.
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: '443'
+    alb.ingress.kubernetes.io/idle-timeout: '120' # the ops copilot streams long answers
+  hosts:
+    - host: app.streampilot.example.com
+      paths: [{ path: /, service: web }]
+    - host: ops.streampilot.example.com
+      paths: [{ path: /, service: ops }]
+    - host: api.streampilot.example.com
+      paths:
+        - { path: /mcp, service: mcp-server }
+        - { path: /, service: bff }
+
+# Database migrations as a Helm hook, before every install and upgrade: per-service roles,
+# databases and schemas, then the catalog's Prisma migrations (docker/migrate).
+migrate:
+  enabled: true
+  image: migrate
+  env:
+    PGHOST: streampilot-db.example.us-east-1.rds.amazonaws.com
+    PGPORT: '5432'
+  secretEnv:
+    POSTGRES_USER: postgres-user
+    POSTGRES_PASSWORD: postgres-password
+    CATALOG_DB_PASSWORD: catalog-db-password
+    AI_DB_PASSWORD: ai-db-password
+
+# Sizes shared by the services below; a service may set its own `resources`.
+resources:
+  node:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { memory: 512Mi }
+  next:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
+
+services:
+  # --- Public: behind the ingress ------------------------------------------------------
+  web:
+    port: 3000
+    public: true
+    resourceProfile: next
+    probes: { live: /api/health, ready: /api/health }
+    env:
+      BFF_GRAPHQL_URL: http://bff:4000/graphql
+      AUTH_URL: https://app.streampilot.example.com
+      AUTH_TRUST_HOST: 'true'
+      AUTH_KEYCLOAK_ISSUER: https://cognito-idp.us-east-1.amazonaws.com/us-east-1_EXAMPLE
+      AUTH_KEYCLOAK_ID: web-client-id
+    secretEnv:
+      AUTH_SECRET: auth-secret
+      AUTH_KEYCLOAK_SECRET: web-client-secret
+
+  ops:
+    port: 3000
+    public: true
+    resourceProfile: next
+    probes: { live: /api/health, ready: /api/health }
+    env:
+      BFF_URL: http://bff:4000
+      AUTH_URL: https://ops.streampilot.example.com
+      AUTH_TRUST_HOST: 'true'
+      AUTH_KEYCLOAK_ISSUER: https://cognito-idp.us-east-1.amazonaws.com/us-east-1_EXAMPLE
+      AUTH_KEYCLOAK_ID: ops-client-id
+    secretEnv:
+      AUTH_SECRET: auth-secret
+      AUTH_KEYCLOAK_SECRET: ops-client-secret
+
+  bff:
+    port: 4000
+    public: true
+    resourceProfile: node
+    autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 6, cpuPercent: 60 }
+    env:
+      OIDC_ISSUER_URL: https://cognito-idp.us-east-1.amazonaws.com/us-east-1_EXAMPLE
+      OIDC_AUDIENCE: web-client-id,ops-client-id
+      CORS_ORIGINS: https://app.streampilot.example.com,https://ops.streampilot.example.com
+      REDIS_URL: rediss://streampilot-cache.example.cache.amazonaws.com:6379/0
+      CATALOG_URL: http://catalog:4001
+      ENTITLEMENT_URL: http://entitlement:4002
+      PLAYBACK_URL: http://playback:4003
+      WORKFLOW_URL: http://workflow:4004
+      AI_URL: http://ai:8000
+      BFF_EVENTS_QUEUE_URL: https://sqs.us-east-1.amazonaws.com/123456789012/bff-events
+    secretEnv:
+      INTERNAL_TOKEN_SECRET: internal-token-secret
+
+  mcp-server:
+    port: 4005
+    public: true
+    resourceProfile: node
+    probes: { live: /health/live, ready: /health/live }
+    env:
+      HOST: 0.0.0.0
+      CATALOG_URL: http://catalog:4001
+      AI_URL: http://ai:8000
+      WORKFLOW_URL: http://workflow:4004
+      OIDC_ISSUER_URL: https://cognito-idp.us-east-1.amazonaws.com/us-east-1_EXAMPLE
+      OIDC_AUDIENCE: mcp-client-id
+      MCP_ALLOWED_HOSTS: api.streampilot.example.com
+    secretEnv:
+      INTERNAL_TOKEN_SECRET: internal-token-secret
+
+  # --- Internal: reachable from this namespace only ------------------------------------
+  catalog:
+    port: 4001
+    resourceProfile: node
+    env:
+      KINESIS_STREAM_NAME: playback-events
+    secretEnv:
+      DATABASE_URL: catalog-database-url
+      INTERNAL_TOKEN_SECRET: internal-token-secret
+
+  entitlement:
+    port: 4002
+    resourceProfile: node
+    env:
+      ENTITLEMENT_TABLE: streampilot-entitlements
+    secretEnv:
+      INTERNAL_TOKEN_SECRET: internal-token-secret
+
+  playback:
+    port: 4003
+    resourceProfile: node
+    env:
+      CATALOG_URL: http://catalog:4001
+      ENTITLEMENT_URL: http://entitlement:4002
+      PLAYBACK_TABLE: streampilot-playback
+      MEDIA_BUCKET: streampilot-media
+      TELEMETRY_TRANSPORT: kinesis
+      KINESIS_STREAM_NAME: playback-events
+    secretEnv:
+      INTERNAL_TOKEN_SECRET: internal-token-secret
+
+  workflow:
+    port: 4004
+    resourceProfile: node
+    env:
+      CATALOG_URL: http://catalog:4001
+      CAMUNDA_REST_ADDRESS: http://camunda:8080
+      CAMUNDA_USERNAME: streampilot
+      WORKERS_ENABLED: 'true'
+      WORKFLOW_EVENTS_QUEUE_URL: https://sqs.us-east-1.amazonaws.com/123456789012/workflow-events
+      NOTIFICATIONS_TOPIC_ARN: arn:aws:sns:us-east-1:123456789012:streampilot-notifications
+      UPLOADS_BUCKET: streampilot-uploads
+    secretEnv:
+      INTERNAL_TOKEN_SECRET: internal-token-secret
+      CAMUNDA_PASSWORD: camunda-password
+
+  ai:
+    port: 8000
+    runAsUser: 10001 # the Python image's app user
+    resources:
+      requests: { cpu: 250m, memory: 512Mi }
+      limits: { memory: 1Gi }
+    # Loads the embedding model and backfills embeddings before it is ready.
+    startupSeconds: 180
+    env:
+      ENVIRONMENT: production
+      REDIS_URL: rediss://streampilot-cache.example.cache.amazonaws.com:6379/1
+      CATALOG_URL: http://catalog:4001
+      LLM_PROVIDER: bedrock
+      LLM_MODEL_LARGE: us.amazon.nova-pro-v1:0
+      LLM_MODEL_SMALL: us.amazon.nova-lite-v1:0
+      EMBEDDING_PROVIDER: bedrock
+      EMBEDDING_MODEL: amazon.titan-embed-text-v2:0
+      EMBEDDING_DIMENSIONS: '1024'
+      EMBED_BACKFILL_ON_START: 'true'
+      AI_JOBS_QUEUE_URL: https://sqs.us-east-1.amazonaws.com/123456789012/ai-jobs
+    secretEnv:
+      DATABASE_URL: ai-database-url
+      INTERNAL_TOKEN_SECRET: internal-token-secret

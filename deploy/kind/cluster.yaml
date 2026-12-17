@@ -1,0 +1,12 @@
+# One-node kind cluster for StreamPilot (scripts/kind-up.sh). The NodePorts of web, ops, the
+# BFF and the MCP server appear on the host ports `pnpm dev` uses, so nothing else changes.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: streampilot
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - { containerPort: 30000, hostPort: 3000, listenAddress: 127.0.0.1 } # web
+      - { containerPort: 30001, hostPort: 3001, listenAddress: 127.0.0.1 } # ops
+      - { containerPort: 30400, hostPort: 4000, listenAddress: 127.0.0.1 } # bff
+      - { containerPort: 30405, hostPort: 4005, listenAddress: 127.0.0.1 } # mcp-server
