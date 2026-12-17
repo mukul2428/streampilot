@@ -13,6 +13,8 @@
 | [0009](0009-content-approval-workflow-and-telemetry.md)      | Content approval on Camunda 8, ingestion and telemetry        | accepted |
 | [0010](0010-observability-stack-and-evals.md)                | Observability on OpenTelemetry + LGTM; evals with own metrics | accepted |
 | [0011](0011-aws-deployment-with-cdk.md)                      | AWS on CDK and ECS Fargate; synthesized, deployed by hand     | accepted |
+| [0012](0012-rate-limiting-per-user-and-per-ip.md)            | Rate limits per user in the BFF, per IP at the edge (WAF)     | accepted |
+| [0013](0013-graceful-degradation.md)                         | What the BFF does when a dependency fails                     | accepted |
 
 Planned (spec section 12): pgvector vs OpenSearch, Camunda vs Step Functions,
 Python for AI. (Fargate vs EKS is decided in 0011.)
