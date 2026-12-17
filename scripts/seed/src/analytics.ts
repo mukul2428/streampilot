@@ -45,7 +45,12 @@ export interface AnalyticsSeed {
 
 const DAY_MS = 86_400_000;
 const PROBLEM_TITLES = 3;
-const SPIKE_DAYS = 5;
+/**
+ * As long as the 3-day window of "which errors went up in the last 3 days?". A longer spike
+ * would also fill the window before it, and weekend traffic in that window could then hide
+ * the rise.
+ */
+const SPIKE_DAYS = 3;
 // Usual share of each error code among a title's errors.
 const ERROR_MIX: [PlaybackErrorCode, number][] = [
   ['NETWORK_DROPPED', 0.35],

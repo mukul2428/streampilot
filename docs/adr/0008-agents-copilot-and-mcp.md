@@ -61,8 +61,9 @@ server (spec sections 8.1–8.5 and 9). Several spec choices do not fit a free, 
   `GET /analytics/titles/:id` and `GET /analytics/top-errors`, which the spec already lists
   under the catalog.
 - The seed writes 30 days of deterministic synthetic data ending today. It includes a
-  `MANIFEST_TIMEOUT` spike on three titles over the last five days, so "why are errors up?"
-  has a real answer.
+  `MANIFEST_TIMEOUT` spike on three titles over the last three days, so "why are errors up?"
+  has a real answer. (It was five days until Phase 7; a spike longer than the 3-day window
+  could be hidden by weekend traffic in the window before it.)
 - Phase 4 replaces the seed with the Kafka consumer. The API stays the same.
 
 ### Copilot streaming: SSE over POST, proxied twice

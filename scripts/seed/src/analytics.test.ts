@@ -1,5 +1,12 @@
-import { buildPlaybackAnalytics, PLAYBACK_ERROR_CODES, utcDay } from './analytics';
+import {
+  buildPlaybackAnalytics,
+  PLAYBACK_ERROR_CODES,
+  utcDay,
+  type SeedErrorStats,
+} from './analytics';
 import { buildCatalog } from './catalog';
+
+const DAY_MS = 86_400_000;
 
 describe('buildPlaybackAnalytics', () => {
   const { titles } = buildCatalog();
@@ -39,5 +46,21 @@ describe('buildPlaybackAnalytics', () => {
     );
     const top = [...recent].sort((a, b) => b.count - a.count).slice(0, 3);
     expect(top.map((row) => row.titleId).sort()).toEqual([...seed.problemTitleIds].sort());
+  });
+
+  it('shows MANIFEST_TIMEOUT rising over the last 3 days, whatever the weekday', () => {
+    const manifestTimeouts = (rows: SeedErrorStats[], from: number, to: number) =>
+      rows
+        .filter((row) => row.errorCode === 'MANIFEST_TIMEOUT')
+        .filter((row) => row.date.getTime() >= from && row.date.getTime() < to)
+        .reduce((sum, row) => sum + row.count, 0);
+    for (let offset = 0; offset < 7; offset += 1) {
+      const end = new Date(endDate.getTime() + offset * DAY_MS);
+      const { errors } = buildPlaybackAnalytics(titles, { endDate: end });
+      const windowStart = utcDay(end).getTime() - 2 * DAY_MS;
+      const recent = manifestTimeouts(errors, windowStart, windowStart + 3 * DAY_MS);
+      const before = manifestTimeouts(errors, windowStart - 3 * DAY_MS, windowStart);
+      expect(recent).toBeGreaterThan(before * 2);
+    }
   });
 });
