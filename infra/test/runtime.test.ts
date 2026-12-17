@@ -240,8 +240,9 @@ describe('edges', () => {
         Match.objectLike({ Name: 'KnownBadInputs' }),
       ]),
     });
-    const [[, association]] = resources(compute, 'AWS::WAFv2::WebACLAssociation');
-    expect(JSON.stringify(association?.Properties.ResourceArn)).toContain('PublicAlb');
+    const associations = resources(compute, 'AWS::WAFv2::WebACLAssociation');
+    expect(associations).toHaveLength(1);
+    expect(JSON.stringify(associations[0]?.[1].Properties.ResourceArn)).toContain('PublicAlb');
   });
 
   it('keeps the BFF load balancer internal', () => {
