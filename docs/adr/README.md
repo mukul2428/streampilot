@@ -15,6 +15,6 @@
 | [0011](0011-aws-deployment-with-cdk.md)                      | AWS on CDK and ECS Fargate; synthesized, deployed by hand     | accepted |
 | [0012](0012-rate-limiting-per-user-and-per-ip.md)            | Rate limits per user in the BFF, per IP at the edge (WAF)     | accepted |
 | [0013](0013-graceful-degradation.md)                         | What the BFF does when a dependency fails                     | accepted |
-
-Planned (spec section 12): pgvector vs OpenSearch, Camunda vs Step Functions,
-Python for AI. (Fargate vs EKS is decided in 0011.)
+| [0014](0014-pgvector-over-opensearch.md)                     | Vectors in Postgres with pgvector, not OpenSearch             | accepted |
+| [0015](0015-camunda-over-step-functions.md)                  | The approval process on Camunda 8, not AWS Step Functions     | accepted |
+| [0016](0016-python-for-the-ai-service.md)                    | Python for the AI service, TypeScript everywhere else         | accepted |
