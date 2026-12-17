@@ -97,7 +97,10 @@ export class HomeResolver {
         return collections.map(({ id, slug, name, titleIds }) => ({ id, slug, name, titleIds }));
       },
     );
-    return rails.map((rail) => Object.assign(new Rail(), { ...rail, device }));
+    // Fewer rails on a TV or set-top box: the catalog's order says which come first.
+    return rails
+      .slice(0, DEVICE_PROFILES[device].maxRails)
+      .map((rail) => Object.assign(new Rail(), { ...rail, device }));
   }
 
   @ResolveField(() => TitleConnection, {
@@ -249,7 +252,7 @@ export class TitleResolver {
     @Context() ctx: RequestContext,
   ): Promise<Title[]> {
     const sourceId = title.type === TitleType.EPISODE && title.parentId ? title.parentId : title.id;
-    const count = clampFirst(limit, MAX_AI_RESULTS, 'limit');
+    const count = clampFirst(limit, DEVICE_PROFILES[ctx.device].maxSimilar, 'limit');
     try {
       // Neighbours are the same for every user: cache the ids, not user-specific data.
       const ids = await this.cache.getOrLoad(
@@ -271,29 +274,44 @@ export class TitleResolver {
     }
   }
 
-  @ResolveField(() => String)
+  @ResolveField(() => String, {
+    description:
+      'FULL or SHORT; without `length`, what suits the device (SHORT on TV, STB, mobile)',
+  })
   synopsis(
     @Parent() title: Title,
-    @Args('length', { type: () => SynopsisLength, defaultValue: SynopsisLength.FULL })
-    length: SynopsisLength,
+    @Args('length', { type: () => SynopsisLength, nullable: true })
+    length: SynopsisLength | null | undefined,
+    @Context() ctx: RequestContext,
   ): string {
-    return length === SynopsisLength.SHORT ? title.synopsisShort : title.synopsisFull;
+    const wanted = length ?? DEVICE_PROFILES[ctx.device].synopsis;
+    return wanted === SynopsisLength.SHORT ? title.synopsisShort : title.synopsisFull;
   }
 
-  @ResolveField(() => Image, { nullable: true, description: 'Poster sized for the device' })
+  @ResolveField(() => Image, {
+    nullable: true,
+    description: 'Poster sized for `device`, or for the device the request names',
+  })
   poster(
     @Parent() title: Title,
-    @Args('device', { type: () => DeviceType, defaultValue: DeviceType.WEB }) device: DeviceType,
+    @Args('device', { type: () => DeviceType, nullable: true })
+    device: DeviceType | null | undefined,
+    @Context() ctx: RequestContext,
   ): Image | null {
-    return this.image(title.posterUrl, DEVICE_PROFILES[device].poster);
+    return this.image(title.posterUrl, DEVICE_PROFILES[device ?? ctx.device].poster);
   }
 
-  @ResolveField(() => Image, { nullable: true, description: 'Backdrop sized for the device' })
+  @ResolveField(() => Image, {
+    nullable: true,
+    description: 'Backdrop sized for `device`, or for the device the request names',
+  })
   backdrop(
     @Parent() title: Title,
-    @Args('device', { type: () => DeviceType, defaultValue: DeviceType.WEB }) device: DeviceType,
+    @Args('device', { type: () => DeviceType, nullable: true })
+    device: DeviceType | null | undefined,
+    @Context() ctx: RequestContext,
   ): Image | null {
-    return this.image(title.backdropUrl, DEVICE_PROFILES[device].backdrop);
+    return this.image(title.backdropUrl, DEVICE_PROFILES[device ?? ctx.device].backdrop);
   }
 
   @ResolveField(() => [Int], { description: 'Season numbers (series only)' })

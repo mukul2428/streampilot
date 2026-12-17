@@ -189,6 +189,15 @@ export const COLLECTIONS = [
     titleIds: [titleId(1), titleId(2), titleId(3)],
     deviceTargets: ['WEB'],
   },
+  // More rails than a set-top box may show (its limit is 4).
+  ...[1, 2, 3, 4, 5].map((n) => ({
+    id: `stb-${n}`,
+    slug: `stb-rail-${n}`,
+    name: `Set-top box rail ${n}`,
+    sortOrder: 10 + n,
+    titleIds: [titleId(n)],
+    deviceTargets: ['STB'],
+  })),
 ];
 
 export const METADATA = {

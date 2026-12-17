@@ -3,8 +3,9 @@ import { signInternalToken, type Principal } from '@streampilot/auth';
 import { CircuitOpenError, isDependencyFailure } from '@streampilot/resilience';
 import DataLoader from 'dataloader';
 import { type Request } from 'express';
+import { DEVICE_HEADER, deviceFromHeader } from '../devices';
 import { type Downstream } from '../downstream/clients';
-import { type CatalogTitle } from '../downstream/types';
+import { type CatalogTitle, type DeviceType } from '../downstream/types';
 import { asEnum, Entitlement, EntitlementReason, Title, TitleType } from './models';
 
 export function toTitle(source: CatalogTitle): Title {
@@ -52,11 +53,15 @@ export interface Loaders {
 export class RequestContext {
   private token?: Promise<string>;
   private builtLoaders?: Loaders;
+  /** The client's device class (`x-device-type`, WEB if absent): the default for sizes and lengths. */
+  readonly device: DeviceType;
 
   constructor(
     readonly req: Request & { principal?: Principal },
     private readonly deps: { downstream: Downstream; internalTokenSecret: string },
-  ) {}
+  ) {
+    this.device = deviceFromHeader(req.headers[DEVICE_HEADER]);
+  }
 
   get principal(): Principal {
     if (!this.req.principal) throw new UnauthorizedException('Not authenticated');

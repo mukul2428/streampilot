@@ -580,8 +580,8 @@ enum SynopsisLength {
 
 """A movie, series or episode"""
 type Title {
-  """Backdrop sized for the device"""
-  backdrop(device: DeviceType! = WEB): Image
+  """Backdrop sized for `device`, or for the device the request names"""
+  backdrop(device: DeviceType): Image
   cast: [CastMember!]!
   durationSec: Int
 
@@ -596,8 +596,8 @@ type Title {
   moods: [String!]!
   name: String!
 
-  """Poster sized for the device"""
-  poster(device: DeviceType! = WEB): Image
+  """Poster sized for `device`, or for the device the request names"""
+  poster(device: DeviceType): Image
   releaseYear: Int
   seasonNumber: Int
 
@@ -612,7 +612,11 @@ type Title {
   """
   similar(limit: Int! = 10): [Title!]!
   slug: String!
-  synopsis(length: SynopsisLength! = FULL): String!
+
+  """
+  FULL or SHORT; without `length`, what suits the device (SHORT on TV, STB, mobile)
+  """
+  synopsis(length: SynopsisLength): String!
   type: TitleType!
 }
 
