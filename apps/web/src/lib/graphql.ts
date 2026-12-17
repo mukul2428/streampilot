@@ -338,3 +338,105 @@ export const REMOVE_DEVICE: TypedDocumentNode<{ removeDevice: boolean }, { devic
       removeDevice(deviceId: $deviceId)
     }
   `;
+
+// ---- TV screens (/tv) -------------------------------------------------------------
+// Sent with `x-device-type: SMART_TV`, so `poster`, `backdrop` and `synopsis` need no
+// arguments: the BFF picks TV sizes and the short synopsis (the aggregation layer).
+
+export interface TvTitleCard {
+  id: string;
+  slug: string;
+  name: string;
+  type: TitleType;
+  releaseYear: number | null;
+  maturityRating: string;
+  synopsis: string;
+  poster: Image | null;
+  backdrop: Image | null;
+  entitlement: Entitlement;
+}
+
+const TV_TITLE_CARD = gql`
+  fragment TvTitleCard on Title {
+    id
+    slug
+    name
+    type
+    releaseYear
+    maturityRating
+    synopsis
+    poster {
+      url
+      width
+      height
+    }
+    backdrop {
+      url
+      width
+      height
+    }
+    entitlement {
+      entitled
+      reason
+    }
+  }
+`;
+
+export interface TvRail {
+  id: string;
+  name: string;
+  items: { edges: { node: TvTitleCard }[] };
+}
+
+export const TV_HOME: TypedDocumentNode<{ home: TvRail[] }, NoVariables> = gql`
+  query TvHome {
+    home(device: SMART_TV) {
+      id
+      name
+      items(first: 15) {
+        edges {
+          node {
+            ...TvTitleCard
+          }
+        }
+      }
+    }
+  }
+  ${TV_TITLE_CARD}
+`;
+
+export interface TvTitleDetails extends TvTitleCard {
+  fullSynopsis: string;
+  durationSec: number | null;
+  genres: string[];
+  episodes: {
+    id: string;
+    slug: string;
+    name: string;
+    seasonNumber: number | null;
+    episodeNumber: number | null;
+  }[];
+  similar: TvTitleCard[];
+}
+
+export const TV_TITLE: TypedDocumentNode<{ title: TvTitleDetails | null }, { slug: string }> = gql`
+  query TvTitle($slug: String!) {
+    title(slug: $slug) {
+      ...TvTitleCard
+      fullSynopsis: synopsis(length: FULL)
+      durationSec
+      genres
+      episodes {
+        id
+        slug
+        name
+        seasonNumber
+        episodeNumber
+      }
+      similar(limit: 10) {
+        ...TvTitleCard
+      }
+    }
+  }
+  ${TV_TITLE_CARD}
+`;

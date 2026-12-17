@@ -1,4 +1,4 @@
-import { LogOut, MonitorSmartphone, Search } from 'lucide-react';
+import { LogOut, MonitorSmartphone, Search, Tv } from 'lucide-react';
 import Link from 'next/link';
 import { auth } from '@/auth';
 import { signOutAction } from '@/lib/actions';
@@ -23,6 +23,13 @@ export async function SiteHeader() {
             className="flex items-center gap-1 rounded-md px-3 py-2 text-zinc-300 hover:bg-zinc-800"
           >
             <MonitorSmartphone className="size-4" aria-hidden /> Devices
+          </Link>
+          <Link
+            href="/tv"
+            className="flex items-center gap-1 rounded-md px-3 py-2 text-zinc-300 hover:bg-zinc-800"
+            title="The TV screens: arrow keys, Enter and Esc"
+          >
+            <Tv className="size-4" aria-hidden /> TV
           </Link>
         </nav>
         <form action="/search" className="ml-auto flex items-center" role="search">
