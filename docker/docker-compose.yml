@@ -85,6 +85,11 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       KC_HEALTH_ENABLED: 'true'
       KC_HTTP_PORT: 8080
+      # Tokens carry this issuer whichever address Keycloak is called on, so pods in a local
+      # Kubernetes cluster (which reach it as host.docker.internal) accept browser-issued tokens.
+      # The backchannel (token, JWKS) still answers on the address it was called on.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8080}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
     ports:
       - '${KEYCLOAK_PORT:-8080}:8080'
     volumes:

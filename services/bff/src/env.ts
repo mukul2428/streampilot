@@ -4,6 +4,8 @@ import { z } from 'zod';
 export const bffEnvSchema = baseServiceEnvSchema.extend(awsEnvSchema.shape).extend({
   OIDC_ISSUER_URL: z.url(),
   OIDC_AUDIENCE: z.string().min(1),
+  /** Only when the issuer's public URL is unreachable from here (Kubernetes): its internal one. */
+  OIDC_DISCOVERY_URL: z.url().optional(),
   CORS_ORIGINS: commaSeparatedList.default([]),
   REDIS_URL: z.url(),
   CATALOG_URL: z.url(),

@@ -74,7 +74,11 @@ export class AppModule {
     const redis = overrides.redis ?? createRedis(env.REDIS_URL);
     const verifier =
       overrides.verifier ??
-      createAccessTokenVerifier({ issuer: env.OIDC_ISSUER_URL, audience: env.OIDC_AUDIENCE });
+      createAccessTokenVerifier({
+        issuer: env.OIDC_ISSUER_URL,
+        audience: env.OIDC_AUDIENCE,
+        ...(env.OIDC_DISCOVERY_URL ? { discoveryUrl: env.OIDC_DISCOVERY_URL } : {}),
+      });
     const isDev = env.NODE_ENV === 'development';
 
     return {

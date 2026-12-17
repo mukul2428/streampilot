@@ -57,6 +57,14 @@ describe('tokens', () => {
     expect((init.body as URLSearchParams).get('grant_type')).toBe('refresh_token');
   });
 
+  it('reads discovery from discoveryUrl when one is set', async () => {
+    const { issuer, config, fetchMock } = provider(Response.json({ access_token: 'a2' }));
+    const discoveryUrl = `http://keycloak.internal:8080/realms/sp-${String(issuerCount)}/.well-known/openid-configuration`;
+    await refreshTokens(tokens, { ...config, discoveryUrl }, 0);
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls).toEqual([discoveryUrl, `${issuer}/protocol/openid-connect/token`]);
+  });
+
   it('keeps the old refresh token when the issuer does not rotate it', async () => {
     const { config } = provider(Response.json({ access_token: 'a2' }));
     const refreshed = await refreshTokens(tokens, config, 0);

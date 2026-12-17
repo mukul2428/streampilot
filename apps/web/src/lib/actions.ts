@@ -19,6 +19,10 @@ export async function signOutAction(): Promise<void> {
   const session = await getSessionInfo();
   await signOut({ redirect: false });
   const env = serverEnv();
-  const config = { issuer: env.AUTH_KEYCLOAK_ISSUER, clientId: env.AUTH_KEYCLOAK_ID };
+  const config = {
+    issuer: env.AUTH_KEYCLOAK_ISSUER,
+    discoveryUrl: env.AUTH_KEYCLOAK_DISCOVERY_URL,
+    clientId: env.AUTH_KEYCLOAK_ID,
+  };
   redirect(await logoutUrl(config, `${env.AUTH_URL}/signin`, session?.idToken));
 }

@@ -19,6 +19,12 @@ export interface AccessTokenVerifierOptions {
   /** Expected `iss`, e.g. http://localhost:8080/realms/streampilot. */
   issuer: string;
   /**
+   * Where this server fetches the issuer's discovery document, when it cannot reach the
+   * issuer's public URL (e.g. a pod in Kubernetes, where `localhost` is the pod itself).
+   * Defaults to `<issuer>/.well-known/openid-configuration`.
+   */
+  discoveryUrl?: string;
+  /**
    * Who the token must be for: `aud` (Keycloak, e.g. streampilot-api) or, for Cognito
    * access tokens, which carry no `aud`, the app client in `client_id`. Several values
    * may be given, as an array or comma-separated (Cognito: one client per app).
@@ -44,11 +50,10 @@ interface DiscoveryDocument {
  * Resolve the JWKS lazily on first use via `/.well-known/openid-configuration`.
  * Discovery works for Keycloak and Cognito alike, so switching providers is config only.
  */
-function discoveredKeys(issuer: string, fetchImpl: typeof fetch): JWTVerifyGetKey {
+function discoveredKeys(url: string, fetchImpl: typeof fetch): JWTVerifyGetKey {
   let keys: Promise<JWTVerifyGetKey> | undefined;
 
   const load = async (): Promise<JWTVerifyGetKey> => {
-    const url = `${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`;
     const response = await fetchImpl(url, { signal: AbortSignal.timeout(5_000) });
     if (!response.ok) {
       throw new Error(`OIDC discovery failed: HTTP ${response.status} from ${url}`);
@@ -117,7 +122,9 @@ function toPrincipal(payload: JWTPayload): Principal {
 export function createAccessTokenVerifier(
   options: AccessTokenVerifierOptions,
 ): AccessTokenVerifier {
-  const keys = options.keys ?? discoveredKeys(options.issuer, options.fetch ?? fetch);
+  const discoveryUrl =
+    options.discoveryUrl ?? `${options.issuer.replace(/\/$/, '')}/.well-known/openid-configuration`;
+  const keys = options.keys ?? discoveredKeys(discoveryUrl, options.fetch ?? fetch);
   const audiences = audiencesOf(options.audience);
 
   return async (token) => {

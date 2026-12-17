@@ -78,6 +78,26 @@ describe('createAccessTokenVerifier', () => {
     expect(discoveryCalls).toBe(1);
   });
 
+  it('fetches discovery from discoveryUrl but checks the public issuer', async () => {
+    // A pod cannot reach the public issuer URL, only the identity provider's internal one.
+    const publicIssuer = 'http://login.example.invalid/realms/streampilot';
+    const verify = createAccessTokenVerifier({
+      issuer: publicIssuer,
+      discoveryUrl: `${issuer}/.well-known/openid-configuration`,
+      audience: AUDIENCE,
+    });
+    const signed = await new SignJWT({ preferred_username: 'viewer' })
+      .setProtectedHeader({ alg: 'RS256', kid: 'key-1' })
+      .setSubject('33333333-3333-4333-8333-333333333333')
+      .setIssuer(publicIssuer)
+      .setAudience(AUDIENCE)
+      .setExpirationTime('5m')
+      .sign(privateKey);
+
+    await expect(verify(signed)).resolves.toMatchObject({ username: 'viewer' });
+    await expect(verify(await token())).rejects.toThrow(); // the internal URL is not the issuer
+  });
+
   it('reads Cognito groups when there is no groups claim', async () => {
     const verify = createAccessTokenVerifier({ issuer, audience: AUDIENCE });
     const principal = await verify(

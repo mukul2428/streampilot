@@ -12,7 +12,15 @@ const nowSec = () => Math.floor(Date.now() / 1000);
  * the browser can read carries no tokens. Server code reads them with getSessionInfo().
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [Keycloak({ checks: ['pkce', 'state'] })],
+  providers: [
+    Keycloak({
+      checks: ['pkce', 'state'],
+      // Auth.js reads the endpoints from here; the issuer still comes from AUTH_KEYCLOAK_ISSUER.
+      ...(process.env.AUTH_KEYCLOAK_DISCOVERY_URL
+        ? { wellKnown: process.env.AUTH_KEYCLOAK_DISCOVERY_URL }
+        : {}),
+    }),
+  ],
   session: { strategy: 'jwt' },
   pages: { signIn: '/signin' },
   callbacks: {
@@ -39,6 +47,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const env = serverEnv();
         const refreshed = await refreshTokens(tokens, {
           issuer: env.AUTH_KEYCLOAK_ISSUER,
+          discoveryUrl: env.AUTH_KEYCLOAK_DISCOVERY_URL,
           clientId: env.AUTH_KEYCLOAK_ID,
           clientSecret: env.AUTH_KEYCLOAK_SECRET,
         });

@@ -26,6 +26,8 @@ export const httpEnvSchema = stdioEnvSchema.extend({
   HOST: z.string().min(1).default('127.0.0.1'),
   OIDC_ISSUER_URL: z.url(),
   OIDC_AUDIENCE: z.string().min(1),
+  /** Only when the issuer's public URL is unreachable from here (Kubernetes): its internal one. */
+  OIDC_DISCOVERY_URL: z.url().optional(),
   /** Hostnames accepted in Host and Origin headers (DNS-rebinding protection). */
   MCP_ALLOWED_HOSTS: commaSeparatedList.default(['localhost', '127.0.0.1', '[::1]']),
 });

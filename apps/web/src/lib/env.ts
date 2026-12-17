@@ -5,6 +5,8 @@ const serverEnvSchema = z.object({
   AUTH_URL: z.url(),
   AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters'),
   AUTH_KEYCLOAK_ISSUER: z.url(),
+  /** Only when the issuer's public URL is unreachable from the server (Kubernetes). */
+  AUTH_KEYCLOAK_DISCOVERY_URL: z.url().optional(),
   AUTH_KEYCLOAK_ID: z.string().min(1),
   AUTH_KEYCLOAK_SECRET: z.string().min(1),
 });

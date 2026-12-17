@@ -13,6 +13,8 @@ export interface OAuthTokens {
 
 export interface TokenEndpointConfig {
   issuer: string;
+  /** The discovery document's URL when the issuer's public URL is unreachable from here. */
+  discoveryUrl?: string | undefined;
   clientId: string;
   clientSecret: string;
   fetch?: typeof fetch;
@@ -28,17 +30,19 @@ const discovered = new Map<string, Promise<OidcEndpoints>>();
 
 /**
  * The issuer's token and end-session endpoints, from its OIDC discovery document, so
- * Keycloak (local) and Cognito (AWS) both work from the issuer URL alone. Cached per
- * issuer; a failed lookup is retried on the next call.
+ * Keycloak (local) and Cognito (AWS) both work from the issuer URL alone. In Kubernetes
+ * the issuer's public URL may be unreachable from the server: `discoveryUrl` then names an
+ * internal one. Cached per URL; a failed lookup is retried on the next call.
  */
 export function oidcEndpoints(
   issuer: string,
   doFetch: typeof fetch = fetch,
+  discoveryUrl = `${issuer}/.well-known/openid-configuration`,
 ): Promise<OidcEndpoints> {
-  let endpoints = discovered.get(issuer);
+  let endpoints = discovered.get(discoveryUrl);
   if (!endpoints) {
     endpoints = (async () => {
-      const response = await doFetch(`${issuer}/.well-known/openid-configuration`, {
+      const response = await doFetch(discoveryUrl, {
         signal: AbortSignal.timeout(5000),
       });
       if (!response.ok) throw new Error(`OIDC discovery failed: HTTP ${String(response.status)}`);
@@ -51,8 +55,8 @@ export function oidcEndpoints(
           : {}),
       };
     })();
-    discovered.set(issuer, endpoints);
-    endpoints.catch(() => discovered.delete(issuer));
+    discovered.set(discoveryUrl, endpoints);
+    endpoints.catch(() => discovered.delete(discoveryUrl));
   }
   return endpoints;
 }
@@ -86,7 +90,7 @@ export async function refreshTokens(
 ): Promise<OAuthTokens> {
   if (!tokens.refreshToken) throw new Error('No refresh token');
   const doFetch = config.fetch ?? fetch;
-  const { tokenEndpoint } = await oidcEndpoints(config.issuer, doFetch);
+  const { tokenEndpoint } = await oidcEndpoints(config.issuer, doFetch, config.discoveryUrl);
   const response = await doFetch(tokenEndpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -127,7 +131,7 @@ export async function logoutUrl(
   postLogoutRedirect: string,
   idToken?: string,
 ): Promise<string> {
-  const endpoints = await oidcEndpoints(config.issuer, config.fetch ?? fetch);
+  const endpoints = await oidcEndpoints(config.issuer, config.fetch ?? fetch, config.discoveryUrl);
   if (endpoints.endSessionEndpoint) {
     const url = new URL(endpoints.endSessionEndpoint);
     url.searchParams.set('client_id', config.clientId);

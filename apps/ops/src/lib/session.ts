@@ -38,6 +38,7 @@ export const getSessionInfo = cache(async (): Promise<SessionInfo | null> => {
       accessToken = (
         await refreshTokens(tokens, {
           issuer: env.AUTH_KEYCLOAK_ISSUER,
+          discoveryUrl: env.AUTH_KEYCLOAK_DISCOVERY_URL,
           clientId: env.AUTH_KEYCLOAK_ID,
           clientSecret: env.AUTH_KEYCLOAK_SECRET,
         })

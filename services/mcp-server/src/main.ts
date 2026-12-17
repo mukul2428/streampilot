@@ -20,6 +20,7 @@ function main(): void {
     verifyAccessToken: createAccessTokenVerifier({
       issuer: env.OIDC_ISSUER_URL,
       audience: env.OIDC_AUDIENCE,
+      ...(env.OIDC_DISCOVERY_URL ? { discoveryUrl: env.OIDC_DISCOVERY_URL } : {}),
     }),
     allowedHosts: env.MCP_ALLOWED_HOSTS,
     log,
