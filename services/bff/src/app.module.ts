@@ -22,6 +22,7 @@ import { OpsResolver } from './graphql/ops.resolver';
 import { PlaybackResolver, UserResolver } from './graphql/user.resolver';
 import { WorkflowResolver } from './graphql/workflow.resolver';
 import { PublishEventsConsumer } from './publish-events';
+import { RateLimitGuard } from './rate-limit';
 import { DOWNSTREAM, REDIS, RESPONSE_CACHE } from './tokens';
 
 /** Seams for tests: a local key set instead of Keycloak, a test Redis. */
@@ -134,6 +135,15 @@ export class AppModule {
           provide: APP_GUARD,
           inject: [Reflector],
           useFactory: (reflector: Reflector) => new AccessTokenGuard(reflector, verifier),
+        },
+        {
+          // After the token check (global guards run in this order), so it knows the user.
+          provide: APP_GUARD,
+          useFactory: () =>
+            new RateLimitGuard(redis, {
+              perSec: env.RATE_LIMIT_USER_PER_SEC,
+              burst: env.RATE_LIMIT_USER_BURST,
+            }),
         },
       ],
     };

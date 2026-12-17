@@ -18,6 +18,9 @@ export const bffEnvSchema = baseServiceEnvSchema.extend(awsEnvSchema.shape).exte
   GRAPHQL_MAX_COMPLEXITY: z.coerce.number().int().min(10).max(100_000).default(5000),
   CACHE_HOME_TTL_SEC: z.coerce.number().int().min(0).max(3600).default(60),
   CACHE_TITLE_TTL_SEC: z.coerce.number().int().min(0).max(86_400).default(300),
+  /** Per-user token bucket (see rate-limit.ts). 0 requests a second turns it off. */
+  RATE_LIMIT_USER_PER_SEC: z.coerce.number().min(0).max(10_000).default(20),
+  RATE_LIMIT_USER_BURST: z.coerce.number().int().min(1).max(100_000).default(60),
 });
 
 export type BffEnv = z.infer<typeof bffEnvSchema>;

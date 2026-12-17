@@ -610,8 +610,11 @@ export interface Bff {
   close: () => Promise<void>;
 }
 
-/** Redis in a container, stub downstream services, and the BFF wired to both. */
-export async function startBff(): Promise<Bff> {
+/**
+ * Redis in a container, stub downstream services, and the BFF wired to both. `env` overrides
+ * the BFF's settings, e.g. a lower rate limit.
+ */
+export async function startBff(env: Record<string, string> = {}): Promise<Bff> {
   const redisContainer = await new RedisContainer('redis:7-alpine').start();
   const redis = createRedis(redisContainer.getConnectionUrl());
   const admin = new Redis(redisContainer.getConnectionUrl());
@@ -628,11 +631,11 @@ export async function startBff(): Promise<Bff> {
   const stubs: Stubs = { catalog, entitlement, playback, ai, workflow };
 
   const signToken = (key: CryptoKey, claims: Record<string, unknown> = {}) =>
-    new SignJWT({ preferred_username: 'viewer', groups: ['/viewer'], ...claims })
+    // `claims.sub` signs in as another user.
+    new SignJWT({ sub: USER_ID, preferred_username: 'viewer', groups: ['/viewer'], ...claims })
       .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
       .setIssuer(ISSUER)
       .setAudience(AUDIENCE)
-      .setSubject(USER_ID)
       .setIssuedAt()
       .setExpirationTime('5m')
       .sign(key);
@@ -646,7 +649,7 @@ export async function startBff(): Promise<Bff> {
   });
   const token = await signToken(privateKey);
 
-  const env = bffEnvSchema.parse({
+  const bffEnv = bffEnvSchema.parse({
     NODE_ENV: 'test',
     SERVICE_NAME: 'bff',
     PORT: '4000',
@@ -662,8 +665,9 @@ export async function startBff(): Promise<Bff> {
     INTERNAL_TOKEN_SECRET: SECRET,
     GRAPHQL_MAX_DEPTH: '6',
     GRAPHQL_MAX_COMPLEXITY: '3000',
+    ...env,
   });
-  const app = await NestFactory.create(AppModule.forEnv(env, { verifier, redis }), {
+  const app = await NestFactory.create(AppModule.forEnv(bffEnv, { verifier, redis }), {
     logger: false,
   });
   configureApp(app, { title: 'BFF test', description: 'test', docs: false });
