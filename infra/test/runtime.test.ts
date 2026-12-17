@@ -226,6 +226,24 @@ describe('edges', () => {
     });
   });
 
+  it('puts a WAF with a per-IP rate limit in front of the apps', () => {
+    compute.hasResourceProperties('AWS::WAFv2::WebACL', {
+      Scope: 'REGIONAL',
+      Rules: Match.arrayWith([
+        Match.objectLike({
+          Name: 'RateLimitPerIp',
+          Action: { Block: {} },
+          Statement: {
+            RateBasedStatement: { AggregateKeyType: 'IP', Limit: 600, EvaluationWindowSec: 60 },
+          },
+        }),
+        Match.objectLike({ Name: 'KnownBadInputs' }),
+      ]),
+    });
+    const [[, association]] = resources(compute, 'AWS::WAFv2::WebACLAssociation');
+    expect(JSON.stringify(association?.Properties.ResourceArn)).toContain('PublicAlb');
+  });
+
   it('keeps the BFF load balancer internal', () => {
     compute.hasResourceProperties('AWS::ElasticLoadBalancingV2::LoadBalancer', {
       Scheme: 'internal',

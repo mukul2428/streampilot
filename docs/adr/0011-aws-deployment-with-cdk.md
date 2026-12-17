@@ -181,7 +181,8 @@ For production, change these:
 - Multi-AZ RDS with deletion protection and longer backups, and retained data;
 - two NAT gateways;
 - at least two tasks per service;
-- WAF on the public ALB and API Gateway;
+- WAF on the API too (the public ALB has one since ADR 0012; an HTTP API cannot take a WAF,
+  so this means CloudFront in front of it);
 - an ECR pull-through cache for the Docker Hub image (Camunda).
 
 ## Consequences
@@ -190,7 +191,7 @@ For production, change these:
   drift check against LocalStack, and `cdk synth` in CI.
 - A real deploy needs a domain and an ACM certificate (Cognito accepts only HTTPS callback
   URLs) and a one-time bootstrap (`docs/aws-deployment.md`).
-- Running it costs about $210 a month (estimate in `docs/aws-deployment.md`). The budget alarm
+- Running it costs about $220 a month (estimate in `docs/aws-deployment.md`). The budget alarm
   and `cdk destroy` keep a demo bounded.
 - The BFF, web, ops and MCP server are only reachable through the load balancers. The other
   services are reachable only inside the VPC.

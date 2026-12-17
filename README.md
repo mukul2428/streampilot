@@ -157,7 +157,7 @@ pnpm --filter @streampilot/infra synth       # CloudFormation templates in infra
 CI runs the same on every push and keeps the templates as the `cdk-templates` artifact. The
 **Deploy** workflow (manual, GitHub OIDC) builds ARM64 images, runs migrations, deploys, smoke
 tests and rolls back on failure. The BFF ships blue/green with a test listener and a smoke-test
-hook; the upload Lambda ships as a 10% canary. Setup, costs (about $210 a month) and teardown:
+hook; the upload Lambda ships as a 10% canary. Setup, costs (about $220 a month) and teardown:
 [docs/aws-deployment.md](docs/aws-deployment.md). Why: [ADR 0011](docs/adr/0011-aws-deployment-with-cdk.md).
 
 ### Local infrastructure

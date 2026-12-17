@@ -11,7 +11,7 @@ workflow by hand. This page covers:
 
 The design and its trade-offs are in [ADR 0011](adr/0011-aws-deployment-with-cdk.md).
 
-> Running the platform costs about **$210 a month** (about $7 a day). Tear it down with
+> Running the platform costs about **$220 a month** (about $7 a day). Tear it down with
 > `cdk destroy` when you are done ([below](#tear-down)).
 
 ## Check it locally (no AWS account)
@@ -24,17 +24,17 @@ pnpm --filter @streampilot/infra synth        # CloudFormation templates in infr
 
 ## What gets created
 
-| Stack                     | Main resources                                                                    |
-| ------------------------- | --------------------------------------------------------------------------------- |
-| StreamPilot-Registry      | ECR repositories `streampilot/<image>`                                            |
-| StreamPilot-Network       | VPC (2 AZs, 1 NAT gateway), gateway endpoints, shared security group              |
-| StreamPilot-Data          | RDS Postgres 16, DynamoDB ×2, Valkey, S3 ×2, Secrets Manager, EFS                 |
-| StreamPilot-Events        | EventBridge bus + 5 rules, SQS ×3 (+ DLQs), SNS ×2, Kinesis                       |
-| StreamPilot-Auth          | Cognito user pool, groups, app clients, hosted domain                             |
-| StreamPilot-Migrate       | Jobs cluster and the migrate task definition                                      |
-| StreamPilot-Compute       | ECS cluster, 11 services, 2 ALBs, API Gateway, Lambda + canary, Bedrock guardrail |
-| StreamPilot-Observability | Dashboard, alarms, monthly budget                                                 |
-| StreamPilot-Pipeline      | GitHub OIDC provider and the `streampilot-github-deploy` role                     |
+| Stack                     | Main resources                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| StreamPilot-Registry      | ECR repositories `streampilot/<image>`                                          |
+| StreamPilot-Network       | VPC (2 AZs, 1 NAT gateway), gateway endpoints, shared security group            |
+| StreamPilot-Data          | RDS Postgres 16, DynamoDB ×2, Valkey, S3 ×2, Secrets Manager, EFS               |
+| StreamPilot-Events        | EventBridge bus + 5 rules, SQS ×3 (+ DLQs), SNS ×2, Kinesis                     |
+| StreamPilot-Auth          | Cognito user pool, groups, app clients, hosted domain                           |
+| StreamPilot-Migrate       | Jobs cluster and the migrate task definition                                    |
+| StreamPilot-Compute       | ECS cluster, 11 services, 2 ALBs + WAF, API Gateway, Lambda + canary, guardrail |
+| StreamPilot-Observability | Dashboard, alarms, monthly budget                                               |
+| StreamPilot-Pipeline      | GitHub OIDC provider and the `streampilot-github-deploy` role                   |
 
 ## One-time setup
 
@@ -153,8 +153,9 @@ them.
 | Kinesis                                                                          | 1 provisioned shard                   |      11 |
 | Secrets Manager                                                                  | 8 secrets                             |       3 |
 | CloudWatch                                                                       | alarms, 1 dashboard, logs             |       5 |
+| AWS WAF on the public ALB                                                        | 1 web ACL, 2 rules                    |       7 |
 | EFS, ECR, S3, DynamoDB, API Gateway, Lambda, Cognito, X-Ray                      | demo use, mostly within the free tier |       2 |
-| **Total**                                                                        |                                       | **213** |
+| **Total**                                                                        |                                       | **220** |
 
 Bedrock is billed per token on top. For example, Nova Lite costs $0.06 per million input
 tokens and $0.24 per million output tokens; a day of demo use costs a few cents.

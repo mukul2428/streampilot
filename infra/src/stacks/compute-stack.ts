@@ -15,6 +15,7 @@ import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3n from 'aws-cdk-lib/aws-s3-notifications';
 import * as servicediscovery from 'aws-cdk-lib/aws-servicediscovery';
+import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import type { Construct } from 'constructs';
 import { names, type StreamPilotConfig } from '../config';
 import { AppService, nodeHealthCheck, pythonHealthCheck } from '../constructs/app-service';
@@ -44,6 +45,8 @@ const CAMUNDA_USER = 'streampilot';
 const BFF_PORT = 4000;
 const MCP_PORT = 4005;
 const NEXT_PORT = 3000;
+/** Per client IP, on the public load balancer (web and ops). */
+const WAF_REQUESTS_PER_IP_PER_MINUTE = 600;
 
 /**
  * Everything that runs: the ECS cluster and its services, the load balancers, the
@@ -584,6 +587,7 @@ export class ComputeStack extends Stack {
       dropInvalidHeaderFields: true,
     });
     this.publicAlb.addRedirect({ sourcePort: 80, targetPort: 443 });
+    this.protectWithWaf(this.publicAlb);
     const https = this.publicAlb.addListener('Https', {
       port: 443,
       protocol: elbv2.ApplicationProtocol.HTTPS,
@@ -726,6 +730,56 @@ export class ComputeStack extends Stack {
       autoRollback: { failedDeployment: true, deploymentInAlarm: true },
     });
     return { fn, alias };
+  }
+
+  /**
+   * AWS WAF in front of the web and ops apps: a per-IP rate limit (the BFF limits per user,
+   * because it only sees the apps' servers; ADR 0012) and AWS's rules against known exploit
+   * patterns. Blocked requests are counted in CloudWatch metrics.
+   */
+  private protectWithWaf(alb: elbv2.ApplicationLoadBalancer): void {
+    const visibility = (metricName: string) => ({
+      cloudWatchMetricsEnabled: true,
+      metricName,
+      sampledRequestsEnabled: true,
+    });
+    const acl = new wafv2.CfnWebACL(this, 'PublicWaf', {
+      scope: 'REGIONAL',
+      defaultAction: { allow: {} },
+      visibilityConfig: visibility('streampilot-public'),
+      rules: [
+        {
+          name: 'RateLimitPerIp',
+          priority: 0,
+          // A page load is a few dozen requests (HTML, scripts, images, server actions).
+          statement: {
+            rateBasedStatement: {
+              aggregateKeyType: 'IP',
+              limit: WAF_REQUESTS_PER_IP_PER_MINUTE,
+              evaluationWindowSec: 60,
+            },
+          },
+          action: { block: {} },
+          visibilityConfig: visibility('rate-limit-per-ip'),
+        },
+        {
+          name: 'KnownBadInputs',
+          priority: 1,
+          statement: {
+            managedRuleGroupStatement: {
+              vendorName: 'AWS',
+              name: 'AWSManagedRulesKnownBadInputsRuleSet',
+            },
+          },
+          overrideAction: { none: {} },
+          visibilityConfig: visibility('known-bad-inputs'),
+        },
+      ],
+    });
+    new wafv2.CfnWebACLAssociation(this, 'PublicWafAssociation', {
+      resourceArn: alb.loadBalancerArn,
+      webAclArn: acl.attrArn,
+    });
   }
 }
 
