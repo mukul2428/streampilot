@@ -40,6 +40,8 @@ export interface StreamPilotConfig {
   google: { clientId: string; clientSecretArn: string } | undefined;
   /** Backend services on Fargate Spot (about 70% cheaper; a task can be stopped). */
   useSpot: boolean;
+  /** Also create the optional EKS cluster for the Helm chart (ADR 0018). Off by default. */
+  eks: boolean;
 }
 
 function text(node: Node, key: string, fallback?: string): string {
@@ -106,6 +108,7 @@ export function loadConfig(node: Node): StreamPilotConfig {
     },
     google: googleConfig(node),
     useSpot: bool(node, 'useSpot', true),
+    eks: bool(node, 'eks', false),
   };
 }
 

@@ -3,6 +3,7 @@ import { loadConfig, type StreamPilotConfig } from './config';
 import { AuthStack } from './stacks/auth-stack';
 import { ComputeStack } from './stacks/compute-stack';
 import { DataStack } from './stacks/data-stack';
+import { EksStack } from './stacks/eks-stack';
 import { EventsStack } from './stacks/events-stack';
 import { MigrateStack } from './stacks/migrate-stack';
 import { NetworkStack } from './stacks/network-stack';
@@ -21,6 +22,8 @@ export interface StreamPilotStacks {
   compute: ComputeStack;
   observability: ObservabilityStack;
   pipeline: PipelineStack;
+  /** Only with `-c eks=true`. */
+  eks: EksStack | undefined;
 }
 
 /**
@@ -77,6 +80,18 @@ export function buildApp(app: App): StreamPilotStacks {
     registry,
   });
 
+  // Optional: the same services on Kubernetes, next to ECS (ADR 0018).
+  const eks = config.eks
+    ? new EksStack(app, 'StreamPilot-Eks', {
+        env,
+        config,
+        vpc: network.vpc,
+        data,
+        events,
+        deployRole: pipeline.deployRole,
+      })
+    : undefined;
+
   Tags.of(app).add('project', 'streampilot');
   return {
     config,
@@ -89,5 +104,6 @@ export function buildApp(app: App): StreamPilotStacks {
     compute,
     observability,
     pipeline,
+    eks,
   };
 }

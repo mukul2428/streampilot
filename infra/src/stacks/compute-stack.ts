@@ -823,7 +823,7 @@ function camundaSettings() {
  * Bedrock resources the AI service may invoke. A `us.` model id is a cross-region
  * inference profile: it needs the profile and the model in every region it routes to.
  */
-function bedrockModelArns(stack: Stack, config: StreamPilotConfig): string[] {
+export function bedrockModelArns(stack: Stack, config: StreamPilotConfig): string[] {
   const ids = [config.bedrock.modelLarge, config.bedrock.modelSmall, config.bedrock.embeddingModel];
   return [...new Set(ids)].flatMap((id) => {
     const profile = /^(us|eu|apac|global)\.(.+)$/.exec(id);

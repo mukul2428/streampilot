@@ -47,6 +47,9 @@ export class DataStack extends Stack {
   readonly mediaBucket: s3.Bucket;
   /** rediss://host:port (TLS) */
   readonly redisUrl: string;
+  /** Postgres's and Valkey's security groups: the optional EKS cluster is allowed in too. */
+  readonly databaseSecurityGroup: ec2.SecurityGroup;
+  readonly cacheSecurityGroup: ec2.SecurityGroup;
   /** Camunda's state: Zeebe's log (`data`) and the H2 database (`camunda-data`). */
   readonly camundaFileSystem: efs.FileSystem;
   readonly camundaAccessPoints: { data: efs.AccessPoint; h2: efs.AccessPoint };
@@ -62,6 +65,7 @@ export class DataStack extends Stack {
       allowAllOutbound: false,
     });
     dbSecurityGroup.addIngressRule(props.appSecurityGroup, ec2.Port.tcp(5432), 'App tasks');
+    this.databaseSecurityGroup = dbSecurityGroup;
 
     this.database = new rds.DatabaseInstance(this, 'Postgres', {
       engine: rds.DatabaseInstanceEngine.postgres({
@@ -131,6 +135,7 @@ export class DataStack extends Stack {
       description: 'Valkey: app tasks only',
       allowAllOutbound: false,
     });
+    this.cacheSecurityGroup = cacheSecurityGroup;
     cacheSecurityGroup.addIngressRule(props.appSecurityGroup, ec2.Port.tcp(6379), 'App tasks');
     const cacheSubnets = new elasticache.CfnSubnetGroup(this, 'CacheSubnets', {
       description: 'StreamPilot cache',
