@@ -123,3 +123,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose -f docker/docker-compose.yml config -q
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    env:
+      CHART: deploy/helm/streampilot
+      KUBECONFORM_VERSION: v0.8.0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kubeconform
+        run: |
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" |
+            sudo tar -xz -C /usr/local/bin kubeconform
+      - run: helm lint "$CHART" && helm lint "$CHART" -f "$CHART/values-kind.yaml"
+      # Render both value sets and check every object against the Kubernetes API schemas.
+      - run: helm template streampilot "$CHART" | kubeconform -strict -summary
+      - run: helm template streampilot "$CHART" -f "$CHART/values-kind.yaml" | kubeconform -strict -summary
