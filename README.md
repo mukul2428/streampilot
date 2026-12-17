@@ -5,9 +5,10 @@ microservices on AWS, plus a Python LangGraph multi-agent content-ops copilot on
 The copilot enriches, moderates and searches content inside a Camunda BPMN approval workflow,
 driven by events.
 
-> **Status: Phases 0–8 done.** It runs end to end on a laptop and is described for AWS in CDK.
+> **Status: Phases 0–9 done.** It runs end to end on a laptop, on a local Kubernetes cluster
+> (kind) with one Helm chart, and is described for AWS in CDK (ECS, or EKS as an option).
 > Rate limits, fault-injection tests, load tests, the operating docs, per-device payloads and a
-> TV interface are in place. Phase 9 (Kubernetes) is optional. See [Roadmap](#roadmap).
+> TV interface are in place. See [Roadmap](#roadmap).
 
 ## The problem
 
@@ -123,6 +124,7 @@ opens, fails fast and closes again. What each dependency's failure does:
 | Auth            | OIDC: Keycloak locally, Cognito on AWS                                                       |
 | Observability   | OpenTelemetry (Node, Python, Next.js), Grafana LGTM locally, CloudWatch + X-Ray on AWS       |
 | Infrastructure  | AWS CDK: ECS Fargate (ARM64), ALB + WAF, API Gateway, Lambda, RDS, ElastiCache               |
+| Kubernetes      | Helm chart (HPA, NetworkPolicies, probes, migrate hook), kind locally, EKS Auto Mode option  |
 | CI/CD           | GitHub Actions (OIDC to AWS), Docker, ECR; blue/green (ECS) and canary (CodeDeploy) releases |
 | Testing         | Jest, Supertest, Testcontainers, pytest, k6, own eval metrics                                |
 | Quality         | TypeScript strict, ESLint, Prettier, Ruff, mypy strict, Husky, commitlint                    |
@@ -132,7 +134,7 @@ opens, fails fast and closes again. What each dependency's failure does:
 | Doc                                         | What                                                   |
 | ------------------------------------------- | ------------------------------------------------------ |
 | [architecture.md](docs/architecture.md)     | how it fits together, with diagrams                    |
-| [ADRs](docs/adr/README.md)                  | every significant decision and its trade-offs (17)     |
+| [ADRs](docs/adr/README.md)                  | every significant decision and its trade-offs (18)     |
 | [runbook.md](docs/runbook.md)               | alarms, symptoms, fixes; incident and review templates |
 | [responsible-ai.md](docs/responsible-ai.md) | what the AI may do, guardrails, evals, limits          |
 | [aws-deployment.md](docs/aws-deployment.md) | deploying to AWS, cost, teardown                       |
@@ -322,6 +324,34 @@ When something breaks for real: [docs/runbook.md](docs/runbook.md).
    The profiles are in [services/bff/src/devices.ts](services/bff/src/devices.ts); why a
    header and not one schema per device: [ADR 0017](docs/adr/0017-device-profiles-in-the-bff.md).
 
+### Try it: the same services on Kubernetes (Phase 9)
+
+Needs `kind`, `kubectl` and `helm` (`brew install kind kubectl helm`), `pnpm infra:up` running
+and `pnpm dev` stopped: the cluster serves on the same ports.
+
+```bash
+./scripts/kind-up.sh      # cluster, images, Secret, helm upgrade --install (first run ~15 min)
+kubectl -n streampilot get pods
+./scripts/kind-down.sh    # deletes the cluster; the compose infrastructure keeps its data
+```
+
+Then use http://localhost:3000 and http://localhost:3001 as before: the same sign-in, now
+served by pods.
+
+- **One chart, two value files.** [deploy/helm/streampilot](deploy/helm/streampilot) has a
+  Deployment, Service and ServiceAccount per entry under `services:`, an HPA on the BFF,
+  NetworkPolicies for the internal services and the migrate Job as a Helm hook.
+  `values.yaml` describes EKS; `values-kind.yaml` points the pods at docker compose.
+- **Sign-in from inside a cluster.** Tokens keep the issuer `http://localhost:8080`, and pods
+  fetch discovery and keys from `host.docker.internal` (`OIDC_DISCOVERY_URL`).
+- **EKS, optional.** `cdk synth -c eks=true` adds an Auto Mode cluster with an IAM role per
+  service (Pod Identity), the same grants as on ECS.
+- **In CI.** The chart is linted and rendered with both value files, and every object is
+  checked against the Kubernetes schemas.
+
+Why a chart next to ECS, and what stays outside it:
+[ADR 0018](docs/adr/0018-kubernetes-with-helm-alongside-ecs.md).
+
 ### Local infrastructure
 
 | Service                 | Address                 | Notes                                                                                                                                              |
@@ -432,7 +462,8 @@ services/        bff, catalog, entitlement, playback ✅,            Phase 1
                  ai (Python) ✅, mcp-server (TypeScript) ✅,         Phase 2–3
                  workflow ✅                                        Phase 4
 lambdas/         on-upload ✅                                       Phase 4
-infra/           AWS CDK app: 9 stacks, assertion tests ✅            Phase 6
+infra/           AWS CDK app: 9 stacks (+ optional EKS), tests ✅    Phase 6, 9
+deploy/          Helm chart, kind cluster config ✅                   Phase 9
 load/            k6 load tests and results ✅                        Phase 7
 packages/
   config/        tsconfig, ESLint, Prettier, Jest presets; zod env loader
@@ -514,6 +545,7 @@ queue carries moderation jobs and needs an event that requests one. Every queue 
 | `pnpm dev:up`                                                 | Everything for local development                                         |
 | `pnpm generate` / `check:generated`                           | Regenerate event types, GraphQL schema and Prisma client / fail if stale |
 | `pnpm infra:up` / `infra:down` / `infra:reset` / `infra:logs` | Local infrastructure                                                     |
+| `./scripts/kind-up.sh` / `kind-down.sh`                       | The services on a local kind cluster with the Helm chart                 |
 
 Integration tests start real Postgres, LocalStack and Redis containers with Testcontainers, so
 `pnpm test` needs Docker running.
@@ -534,4 +566,4 @@ staged files are formatted by lint-staged on commit.
 | 6     | AWS CDK deployment, blue-green and canary                               | ✅ done |
 | 7     | Resilience tests, load tests, rate limits, docs                         | ✅ done |
 | 8     | Device-specific aggregation, TV UI                                      | ✅ done |
-| 9     | Optional: Helm chart, EKS                                               | next    |
+| 9     | Optional: Helm chart, EKS                                               | ✅ done |

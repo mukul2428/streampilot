@@ -246,3 +246,27 @@ flowchart TB
   10% canary.
 - Setup, cost (about $220 a month) and teardown: [aws-deployment.md](aws-deployment.md). Why:
   [ADR 0011](adr/0011-aws-deployment-with-cdk.md).
+
+## On Kubernetes
+
+The same images also run from one Helm chart (`deploy/helm/streampilot`): on a local kind
+cluster next to docker compose, or on the optional EKS cluster.
+
+```mermaid
+flowchart TB
+  browser([Browser]) -- "localhost:3000, 3001" --> np[NodePorts<br/>web, ops, bff, mcp-server]
+  subgraph kind[kind cluster, namespace streampilot]
+    np --> pods[web, ops, bff, mcp-server<br/>public]
+    pods --> internal[catalog, entitlement, playback,<br/>workflow, ai<br/>NetworkPolicy: namespace only]
+    job[migrate Job<br/>Helm hook]
+  end
+  internal -- host.docker.internal --> compose[(docker compose:<br/>Postgres, Redis, LocalStack,<br/>Keycloak, Camunda, LGTM)]
+  pods -- host.docker.internal --> compose
+  job -. migrations .-> compose
+```
+
+- On kind, pods reach the compose services through the host. Tokens keep the public issuer
+  `localhost:8080`, while pods read discovery from `host.docker.internal`.
+- On EKS, values.yaml points the same chart at RDS, Valkey, SQS, Kinesis and Bedrock. Each
+  service's ServiceAccount maps to its own IAM role (Pod Identity).
+- Why: [ADR 0018](adr/0018-kubernetes-with-helm-alongside-ecs.md).
