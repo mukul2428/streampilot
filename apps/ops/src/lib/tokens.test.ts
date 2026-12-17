@@ -1,4 +1,11 @@
-import { logoutUrl, needsRefresh, oidcEndpoints, refreshTokens, tokensFrom } from './tokens';
+import {
+  discoveryFetch,
+  logoutUrl,
+  needsRefresh,
+  oidcEndpoints,
+  refreshTokens,
+  tokensFrom,
+} from './tokens';
 
 jest.mock('next/headers', () => ({ cookies: jest.fn() }));
 
@@ -63,6 +70,20 @@ describe('tokens', () => {
     await refreshTokens(tokens, { ...config, discoveryUrl }, 0);
     const urls = fetchMock.mock.calls.map(([url]) => url);
     expect(urls).toEqual([discoveryUrl, `${issuer}/protocol/openid-connect/token`]);
+  });
+
+  it('sends only the discovery request of Auth.js to the internal discovery url', async () => {
+    const fetchMock = jest.fn((_url: string | URL) => Promise.resolve(Response.json({})));
+    const internal = 'http://host.docker.internal:8080/realms/sp/.well-known/openid-configuration';
+    const doFetch = discoveryFetch(internal, fetchMock as typeof fetch);
+    await doFetch(new URL('http://localhost:8080/realms/sp/.well-known/openid-configuration'));
+    await doFetch('http://host.docker.internal:8080/realms/sp/protocol/openid-connect/token', {
+      method: 'POST',
+    });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      internal,
+      'http://host.docker.internal:8080/realms/sp/protocol/openid-connect/token',
+    ]);
   });
 
   it('keeps the old refresh token when the issuer does not rotate it', async () => {

@@ -1,7 +1,7 @@
-import NextAuth from 'next-auth';
+import NextAuth, { customFetch } from 'next-auth';
 import Keycloak from 'next-auth/providers/keycloak';
 import { serverEnv } from './lib/env';
-import { needsRefresh, refreshTokens, tokensFrom } from './lib/tokens';
+import { discoveryFetch, needsRefresh, refreshTokens, tokensFrom } from './lib/tokens';
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 
@@ -15,9 +15,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Keycloak({
       checks: ['pkce', 'state'],
-      // Auth.js reads the endpoints from here; the issuer still comes from AUTH_KEYCLOAK_ISSUER.
+      // Discovery from an internal URL (Kubernetes); tokens are still checked against the
+      // public issuer, AUTH_KEYCLOAK_ISSUER.
       ...(process.env.AUTH_KEYCLOAK_DISCOVERY_URL
-        ? { wellKnown: process.env.AUTH_KEYCLOAK_DISCOVERY_URL }
+        ? { [customFetch]: discoveryFetch(process.env.AUTH_KEYCLOAK_DISCOVERY_URL) }
         : {}),
     }),
   ],

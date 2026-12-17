@@ -61,6 +61,20 @@ export function oidcEndpoints(
   return endpoints;
 }
 
+/**
+ * A fetch for Auth.js that reads the OIDC discovery document from `discoveryUrl` instead of
+ * from the issuer's own URL. Auth.js always looks up `<issuer>/.well-known/...`; in Kubernetes
+ * the public issuer (http://localhost:8080 on kind) is not reachable from the pod. Every other
+ * request (token, userinfo) goes to the endpoints the document names, unchanged.
+ */
+export function discoveryFetch(discoveryUrl: string, doFetch: typeof fetch = fetch): typeof fetch {
+  return (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const isDiscovery = new URL(url).pathname.endsWith('/.well-known/openid-configuration');
+    return isDiscovery ? doFetch(discoveryUrl, init) : doFetch(input, init);
+  };
+}
+
 /** Read the token fields out of an Auth.js JWT (a loosely typed record). */
 export function tokensFrom(record: Record<string, unknown>): OAuthTokens | null {
   const { accessToken, refreshToken, idToken, expiresAt } = record;
