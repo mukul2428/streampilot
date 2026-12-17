@@ -18,3 +18,4 @@
 | [0014](0014-pgvector-over-opensearch.md)                     | Vectors in Postgres with pgvector, not OpenSearch             | accepted |
 | [0015](0015-camunda-over-step-functions.md)                  | The approval process on Camunda 8, not AWS Step Functions     | accepted |
 | [0016](0016-python-for-the-ai-service.md)                    | Python for the AI service, TypeScript everywhere else         | accepted |
+| [0017](0017-device-profiles-in-the-bff.md)                   | Device profiles in the BFF, named once per request            | accepted |

@@ -95,6 +95,9 @@ sequenceDiagram
 
 - The BFF signs a 60-second internal token for each call, so services know the user without
   seeing the user's access token ([ADR 0004](adr/0004-graphql-bff.md)).
+- The client names its device class once (`x-device-type`). The BFF's device profile then sets
+  artwork sizes, how many rails and items, and the synopsis length: a set-top box gets under a
+  quarter of the web's payload ([ADR 0017](adr/0017-device-profiles-in-the-bff.md)).
 - Entitlement answers are per user and never cached. If the entitlement service is down, the
   page still renders with every title locked as `UNAVAILABLE`
   ([ADR 0013](adr/0013-graceful-degradation.md)).

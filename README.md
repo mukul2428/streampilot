@@ -5,9 +5,9 @@ microservices on AWS, plus a Python LangGraph multi-agent content-ops copilot on
 The copilot enriches, moderates and searches content inside a Camunda BPMN approval workflow,
 driven by events.
 
-> **Status: Phases 0–7 done.** It runs end to end on a laptop and is described for AWS in CDK.
-> Rate limits, fault-injection tests, load tests and the operating docs are in place. Next is
-> Phase 8 (device-specific payloads and a TV UI). See [Roadmap](#roadmap).
+> **Status: Phases 0–8 done.** It runs end to end on a laptop and is described for AWS in CDK.
+> Rate limits, fault-injection tests, load tests, the operating docs, per-device payloads and a
+> TV interface are in place. Phase 9 (Kubernetes) is optional. See [Roadmap](#roadmap).
 
 ## The problem
 
@@ -26,7 +26,10 @@ working when the AI or any other dependency fails.
 **For viewers** (`apps/web`)
 
 - Home rails per device and plan, assembled by a GraphQL BFF from several services in a few
-  batched calls, with a Redis response cache.
+  batched calls, with a Redis response cache. Each device class (web, mobile, smart TV,
+  set-top box) gets its own artwork sizes, rail counts and synopsis length; a set-top box's
+  home page is under a quarter of the web's.
+- A TV interface at `/tv`, driven by arrow keys, Enter and Back like a remote.
 - Title pages, series and episodes, HLS playback with resume and continue watching.
 - Plans with stream and device limits that two racing devices cannot beat (DynamoDB
   conditional writes).
@@ -129,7 +132,7 @@ opens, fails fast and closes again. What each dependency's failure does:
 | Doc                                         | What                                                   |
 | ------------------------------------------- | ------------------------------------------------------ |
 | [architecture.md](docs/architecture.md)     | how it fits together, with diagrams                    |
-| [ADRs](docs/adr/README.md)                  | every significant decision and its trade-offs (16)     |
+| [ADRs](docs/adr/README.md)                  | every significant decision and its trade-offs (17)     |
 | [runbook.md](docs/runbook.md)               | alarms, symptoms, fixes; incident and review templates |
 | [responsible-ai.md](docs/responsible-ai.md) | what the AI may do, guardrails, evals, limits          |
 | [aws-deployment.md](docs/aws-deployment.md) | deploying to AWS, cost, teardown                       |
@@ -300,6 +303,25 @@ pnpm test -- test/rate-limit.e2e.test.ts   # per-user token bucket
 
 When something breaks for real: [docs/runbook.md](docs/runbook.md).
 
+### Try it: one API, four kinds of screen (Phase 8)
+
+1. Open http://localhost:3000/tv (or **TV** in the header). Move with the arrow keys, open a
+   title with **Enter**, go back with **Esc**. The hero shows the focused title; on a title page,
+   **Down** reaches the episodes and "More like this".
+2. The TV pages send `x-device-type: SMART_TV`, and their query asks for `poster`, `backdrop`
+   and `synopsis` without arguments. The BFF answers with TV artwork, the short synopsis and at
+   most 6 rails. Compare the payloads:
+
+   | Device   | Rails | Titles | Poster  | Synopsis | Home response |
+   | -------- | ----- | ------ | ------- | -------- | ------------- |
+   | WEB      | 8     | 152    | 300×450 | full     | 68.5 KB       |
+   | MOBILE   | 8     | 96     | 200×300 | short    | 37.8 KB       |
+   | SMART_TV | 6     | 87     | 400×600 | short    | 34.4 KB       |
+   | STB      | 4     | 40     | 240×360 | short    | 15.7 KB       |
+
+   The profiles are in [services/bff/src/devices.ts](services/bff/src/devices.ts); why a
+   header and not one schema per device: [ADR 0017](docs/adr/0017-device-profiles-in-the-bff.md).
+
 ### Local infrastructure
 
 | Service                 | Address                 | Notes                                                                                                                                              |
@@ -333,7 +355,7 @@ player ─► playback ─► Kafka playback.events ─► catalog consumer ─�
 
 | App / service | Port | Does                                                                                         | Docs                                    |
 | ------------- | ---- | -------------------------------------------------------------------------------------------- | --------------------------------------- |
-| `web`         | 3000 | Viewer app: home rails, title pages, search, HLS player (hls.js), devices, continue watching | —                                       |
+| `web`         | 3000 | Viewer app: home rails, title pages, search, HLS player, devices; TV screens at `/tv`        | —                                       |
 | `ops`         | 3001 | Ops console (editors, admins): uploads, review queue, analytics, copilot, AI usage           | —                                       |
 | `bff`         | 4000 | GraphQL for every screen: device-aware `home`, batched entitlement, cost and rate limits     | [schema](services/bff/schema.graphql)   |
 | `catalog`     | 4001 | Titles, series and episodes, collections (rails), trigram search; editors create and publish | http://localhost:4001/docs              |
@@ -400,7 +422,6 @@ player ─► playback ─► Kafka playback.events ─► catalog consumer ─�
 | Transcoding: uploads play a sample stream (ADR 0009) | later (MediaConvert)              |
 | Transactional outbox for `TitlePublished`            | later (ADR 0009)                  |
 | Langfuse in the cloud (X-Ray and CloudWatch on AWS)  | optional                          |
-| TV-style UI (`/tv`)                                  | Phase 8                           |
 | Google SSO in Keycloak                               | optional: needs OAuth credentials |
 
 ## Repository layout
@@ -512,5 +533,5 @@ staged files are formatted by lint-staged on commit.
 | 5     | OpenTelemetry end-to-end, Grafana stack, LLM evals in CI                | ✅ done |
 | 6     | AWS CDK deployment, blue-green and canary                               | ✅ done |
 | 7     | Resilience tests, load tests, rate limits, docs                         | ✅ done |
-| 8     | Device-specific aggregation, TV UI                                      | next    |
-| 9     | Optional: Helm chart, EKS                                               |         |
+| 8     | Device-specific aggregation, TV UI                                      | ✅ done |
+| 9     | Optional: Helm chart, EKS                                               | next    |
