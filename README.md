@@ -1,18 +1,140 @@
 # StreamPilot
 
-An OTT (Netflix-style) streaming platform: a Node.js/TypeScript GraphQL BFF and microservices on AWS,
-plus a Python LangGraph multi-agent content-ops copilot on Amazon Bedrock that enriches, moderates
-and searches content, with Camunda BPMN approval workflows and event-driven AWS services.
+An OTT (Netflix-style) streaming platform with a Node.js/TypeScript GraphQL BFF and
+microservices on AWS, plus a Python LangGraph multi-agent content-ops copilot on Amazon Bedrock.
+The copilot enriches, moderates and searches content inside a Camunda BPMN approval workflow,
+driven by events.
 
-> **Status: Phase 6 (AWS deployment as code) done.** Viewers browse, play and search by
-> meaning. Editors upload titles from the ops console; a Camunda workflow has the AI draft
-> metadata and moderate it, an editor reviews the proposal, and approval publishes the title to
-> the home page. Player telemetry flows through Kafka into the analytics. The copilot answers
-> catalog and playback questions with tools and citations. Every request is traced end to end,
-> through the queues and down to each model call, in Grafana, and AI quality is measured in CI.
-> The whole platform is described for AWS in CDK (ECS Fargate, Bedrock, Cognito, blue/green and
-> canary releases); CI tests and synthesizes it, and a manual workflow deploys it.
-> See [Roadmap](#roadmap).
+> **Status: Phases 0–7 done.** It runs end to end on a laptop and is described for AWS in CDK.
+> Rate limits, fault-injection tests, load tests and the operating docs are in place. Next is
+> Phase 8 (device-specific payloads and a TV UI). See [Roadmap](#roadmap).
+
+## The problem
+
+A streaming service has two jobs that pull in different directions:
+
+- **Viewers** want a fast home page tailored to their device and plan, search that understands
+  "a slow-burn heist in winter", and playback that respects their plan's stream limits.
+- **The content team** has to get every new title described, tagged, rated and checked before
+  it goes live. By hand that is slow; handed fully to an AI it is risky.
+
+StreamPilot does both. The AI drafts, checks and answers; people approve; and the platform keeps
+working when the AI or any other dependency fails.
+
+## Features
+
+**For viewers** (`apps/web`)
+
+- Home rails per device and plan, assembled by a GraphQL BFF from several services in a few
+  batched calls, with a Redis response cache.
+- Title pages, series and episodes, HLS playback with resume and continue watching.
+- Plans with stream and device limits that two racing devices cannot beat (DynamoDB
+  conditional writes).
+- Semantic search (local embeddings, pgvector, hybrid with full-text) that explains each match
+  and falls back to keyword search if the AI is down.
+
+**For the content team** (`apps/ops`)
+
+- Upload a video; an event-driven Camunda workflow has the AI draft the metadata and moderate
+  it against the editorial guidelines (RAG), then puts it in an editor's review queue.
+- A copilot that answers catalog and analytics questions with tools and citations, streams its
+  answer, and asks before any change.
+- Guardrails on every input, tool result and output; every model call logged with its tokens
+  and cost; playback analytics from live player telemetry (Kafka).
+- The same tools for any MCP client, through a read-only MCP server.
+
+**Platform**
+
+- OIDC everywhere (Keycloak locally, Cognito on AWS), roles, internal service tokens.
+- Timeouts, retries and circuit breakers on every call; per-user rate limits; GraphQL cost
+  limits; fallbacks tested by fault injection.
+- OpenTelemetry traces from the apps' servers down to each model call and through the queues;
+  Grafana dashboards; AI evals in CI.
+- AWS in CDK: ECS Fargate on ARM, blue/green and canary releases, WAF, alarms and a budget.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  viewer([Viewer]) --> web[web<br/>Next.js]
+  editor([Editor]) --> ops[ops<br/>Next.js]
+  mcpc([MCP client]) --> mcp[mcp-server]
+  web & ops --> bff[BFF<br/>GraphQL]
+  bff --> catalog[catalog] & entitlement[entitlement] & playback[playback] & workflow[workflow] & ai[ai<br/>Python]
+  mcp --> catalog & ai
+  workflow --- camunda[[Camunda 8]]
+  ai --- llm[[Ollama / Bedrock]]
+  upload([upload]) --> s3[(S3)] --> lambda[on-upload] --> bus[[EventBridge + SQS]]
+  bus <--> workflow & ai
+  playback --> kafka[[Kafka / Kinesis]] --> catalog
+```
+
+The full picture, with the request, ingestion, copilot and telemetry flows and the AWS layout:
+[docs/architecture.md](docs/architecture.md).
+
+## Results
+
+**Load** (k6, the `home` query: 8 rails, 152 titles with posters and entitlement; whole stack on
+one laptop; [details](load/README.md)):
+
+| Virtual users | Response cache | Throughput | p95    | Catalog calls per page |
+| ------------- | -------------- | ---------- | ------ | ---------------------- |
+| 10            | off            | 131 req/s  | 94 ms  | 3                      |
+| 10            | on             | 137 req/s  | 86 ms  | 2                      |
+| 50            | off            | 120 req/s  | 540 ms | 3                      |
+| 50            | on             | 128 req/s  | 473 ms | 2                      |
+
+No errors in any run. The BFF's CPU (GraphQL field resolution) is the limit, so throughput
+scales with BFF tasks; the cache saves a third of the catalog calls.
+
+**AI quality** ([evals](evals/README.md), CI fails below the thresholds):
+
+| Eval                          | Score                                    |
+| ----------------------------- | ---------------------------------------- |
+| Semantic search, 62 queries   | recall@5 0.995, recall@10 1.0, MRR 0.976 |
+| Copilot routing, 33 questions | right agent 0.94, right first tool 0.97  |
+| Moderation (model), 36 cases  | recall 1.0, precision 0.87               |
+| Moderation rules              | 1.0 (deterministic)                      |
+
+**Resilience** ([fault-injection tests](services/bff/test/resilience.e2e.test.ts)): the home
+page renders with the entitlement service down or hanging (titles locked, not failed), and
+with Redis paused; search falls back to keyword within the AI timeout; the AI circuit breaker
+opens, fails fast and closes again. What each dependency's failure does:
+[ADR 0013](docs/adr/0013-graceful-degradation.md).
+
+## Tech stack
+
+| Layer           | Choice                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| Monorepo        | Turborepo + pnpm (TypeScript 6), uv (Python)                                                 |
+| Frontend        | Next.js 16 (App Router), React, Tailwind CSS, Apollo Client, Auth.js, hls.js                 |
+| BFF             | NestJS, Apollo Server (code-first GraphQL), DataLoader, Redis                                |
+| Domain services | NestJS, Prisma (Postgres), AWS SDK v3 (DynamoDB, S3, SQS, EventBridge)                       |
+| AI service      | Python 3.12, FastAPI, LangGraph, LangChain, Pydantic v2, fastembed                           |
+| Models          | Ollama (`qwen3:4b-instruct`) locally; Amazon Bedrock on AWS; OpenAI / Anthropic by setting   |
+| Vectors         | pgvector (HNSW) + Postgres full-text, Reciprocal Rank Fusion                                 |
+| MCP             | `@modelcontextprotocol/sdk`, stdio and Streamable HTTP                                       |
+| Workflow        | Camunda 8 (BPMN), `@camunda8/sdk` job workers                                                |
+| Events          | EventBridge, SQS with DLQs, SNS, Kafka (local) / Kinesis (AWS)                               |
+| Data            | Postgres 16, DynamoDB, Redis 7 / Valkey, S3                                                  |
+| Auth            | OIDC: Keycloak locally, Cognito on AWS                                                       |
+| Observability   | OpenTelemetry (Node, Python, Next.js), Grafana LGTM locally, CloudWatch + X-Ray on AWS       |
+| Infrastructure  | AWS CDK: ECS Fargate (ARM64), ALB + WAF, API Gateway, Lambda, RDS, ElastiCache               |
+| CI/CD           | GitHub Actions (OIDC to AWS), Docker, ECR; blue/green (ECS) and canary (CodeDeploy) releases |
+| Testing         | Jest, Supertest, Testcontainers, pytest, k6, own eval metrics                                |
+| Quality         | TypeScript strict, ESLint, Prettier, Ruff, mypy strict, Husky, commitlint                    |
+
+## Docs
+
+| Doc                                         | What                                                   |
+| ------------------------------------------- | ------------------------------------------------------ |
+| [architecture.md](docs/architecture.md)     | how it fits together, with diagrams                    |
+| [ADRs](docs/adr/README.md)                  | every significant decision and its trade-offs (16)     |
+| [runbook.md](docs/runbook.md)               | alarms, symptoms, fixes; incident and review templates |
+| [responsible-ai.md](docs/responsible-ai.md) | what the AI may do, guardrails, evals, limits          |
+| [aws-deployment.md](docs/aws-deployment.md) | deploying to AWS, cost, teardown                       |
+| [load/README.md](load/README.md)            | load tests and results                                 |
+| [evals/README.md](evals/README.md)          | AI evals                                               |
 
 ## Prerequisites
 
@@ -39,7 +161,7 @@ pnpm build && pnpm test                       # build and test every package (te
 cd services/ai && uv sync && uv run pytest    # Python service
 ```
 
-### Try it (Phase 1 acceptance)
+### Try it: browse and watch (Phase 1)
 
 | User (password = username) | Plan    | Streams at once | Can watch                                 |
 | -------------------------- | ------- | --------------- | ----------------------------------------- |
@@ -59,7 +181,7 @@ cd services/ai && uv sync && uv run pytest    # Python service
 
 Playback uses public test streams (Mux, Shaka, Unified Streaming), so it needs internet access.
 
-### Try it (Phase 2 acceptance)
+### Try it: semantic search (Phase 2)
 
 1. Search for a description, not a title: “something scary”, “romantic comedy”, “tense crime
    thriller”. Each result shows **why it matched**. **Search by exact words instead** switches to
@@ -73,7 +195,7 @@ Playback uses public test streams (Mux, Shaka, Unified Streaming), so it needs i
 On first start, the AI service downloads its embedding model (about 70 MB, once) and embeds the
 184 published movies and series in a few seconds.
 
-### Try it (Phase 3 acceptance)
+### Try it: copilot, guardrails and MCP (Phase 3)
 
 Open the ops console at http://localhost:3001 and sign in as `editor` (or `admin`). The copilot
 runs on a local model (`qwen3:4b-instruct` through Ollama; `dev:up` pulls it once, about
@@ -99,7 +221,7 @@ hosted model works by setting `LLM_PROVIDER` in `services/ai/.env`
 ([ADR 0008](docs/adr/0008-agents-copilot-and-mcp.md)). What the AI may and may not do is
 written down in [docs/responsible-ai.md](docs/responsible-ai.md).
 
-### Try it (Phase 4 acceptance)
+### Try it: upload to published (Phase 4)
 
 Sign in to the ops console (http://localhost:3001) as `editor`. Camunda's Operate shows each
 process instance at http://localhost:8088 (`demo` / `demo`).
@@ -124,7 +246,7 @@ How the pieces fit, and what differs from the spec, is in
 [ADR 0009](docs/adr/0009-content-approval-workflow-and-telemetry.md) and the
 [workflow service README](services/workflow/README.md).
 
-### Try it (Phase 5 acceptance)
+### Try it: traces, dashboards and evals (Phase 5)
 
 1. **One trace, web to model.** Ask the copilot something in the ops console
    (http://localhost:3001, `editor`). In Grafana (http://localhost:3002) open **Explore →
@@ -144,7 +266,7 @@ How the pieces fit, and what differs from the spec, is in
 
 What was chosen and why: [ADR 0010](docs/adr/0010-observability-stack-and-evals.md).
 
-### Try it (Phase 6 acceptance)
+### Try it: AWS without an account (Phase 6)
 
 No AWS account is needed to check the deployment:
 
@@ -159,6 +281,24 @@ CI runs the same on every push and keeps the templates as the `cdk-templates` ar
 tests and rolls back on failure. The BFF ships blue/green with a test listener and a smoke-test
 hook; the upload Lambda ships as a 10% canary. Setup, costs (about $220 a month) and teardown:
 [docs/aws-deployment.md](docs/aws-deployment.md). Why: [ADR 0011](docs/adr/0011-aws-deployment-with-cdk.md).
+
+### Try it: failures, limits and load (Phase 7)
+
+```bash
+cd services/bff
+pnpm test -- test/resilience.e2e.test.ts   # hangs, resets, outages, slow answers, the AI breaker
+pnpm test -- test/rate-limit.e2e.test.ts   # per-user token bucket
+```
+
+- **Degradation by hand.** With `pnpm dev:up` running, stop the entitlement service: the home
+  page still loads, with every title locked as "Can't check your plan right now". Stop the AI
+  service: search still answers, "Matched by keyword".
+- **Rate limit.** Send more than 60 requests at once as one user: GraphQL answers
+  `RATE_LIMITED` with `retryAfterSec`, and REST answers 429 with `Retry-After`.
+- **Load test.** `./load/run.sh home` runs k6 in Docker against the BFF; see
+  [load/README.md](load/README.md) for the setup and the results above.
+
+When something breaks for real: [docs/runbook.md](docs/runbook.md).
 
 ### Local infrastructure
 
@@ -195,7 +335,7 @@ player ─► playback ─► Kafka playback.events ─► catalog consumer ─�
 | ------------- | ---- | -------------------------------------------------------------------------------------------- | --------------------------------------- |
 | `web`         | 3000 | Viewer app: home rails, title pages, search, HLS player (hls.js), devices, continue watching | —                                       |
 | `ops`         | 3001 | Ops console (editors, admins): uploads, review queue, analytics, copilot, AI usage           | —                                       |
-| `bff`         | 4000 | GraphQL for every screen: device-aware `home`, batched entitlement, query cost limits        | [schema](services/bff/schema.graphql)   |
+| `bff`         | 4000 | GraphQL for every screen: device-aware `home`, batched entitlement, cost and rate limits     | [schema](services/bff/schema.graphql)   |
 | `catalog`     | 4001 | Titles, series and episodes, collections (rails), trigram search; editors create and publish | http://localhost:4001/docs              |
 | `entitlement` | 4002 | Plans, grants, devices (max 5), concurrent-stream slots                                      | http://localhost:4002/docs              |
 | `playback`    | 4003 | Playback sessions, manifest URLs, heartbeats, progress (resume, continue watching)           | http://localhost:4003/docs              |
@@ -260,7 +400,6 @@ player ─► playback ─► Kafka playback.events ─► catalog consumer ─�
 | Transcoding: uploads play a sample stream (ADR 0009) | later (MediaConvert)              |
 | Transactional outbox for `TitlePublished`            | later (ADR 0009)                  |
 | Langfuse in the cloud (X-Ray and CloudWatch on AWS)  | optional                          |
-| Rate limiting                                        | Phase 7                           |
 | TV-style UI (`/tv`)                                  | Phase 8                           |
 | Google SSO in Keycloak                               | optional: needs OAuth credentials |
 
@@ -273,6 +412,7 @@ services/        bff, catalog, entitlement, playback ✅,            Phase 1
                  workflow ✅                                        Phase 4
 lambdas/         on-upload ✅                                       Phase 4
 infra/           AWS CDK app: 9 stacks, assertion tests ✅            Phase 6
+load/            k6 load tests and results ✅                        Phase 7
 packages/
   config/        tsconfig, ESLint, Prettier, Jest presets; zod env loader
   logger/        pino JSON logs with OTel trace ids and secret redaction
@@ -284,6 +424,7 @@ packages/
 scripts/seed/    deterministic demo catalog and users
 docker/          docker-compose, Postgres/LocalStack init, Keycloak realm, Grafana dashboards
 evals/           eval datasets, thresholds and judge prompt (runner: services/ai/evals)
+docs/            architecture, runbook, responsible AI, AWS deployment
 docs/adr/        Architecture Decision Records
 docs/editorial-guidelines/  the rules the metadata and moderation agents retrieve (RAG)
 ```
@@ -370,6 +511,6 @@ staged files are formatted by lint-staged on commit.
 | 4     | Camunda workflow, event-driven ingestion, telemetry, ops dashboard      | ✅ done |
 | 5     | OpenTelemetry end-to-end, Grafana stack, LLM evals in CI                | ✅ done |
 | 6     | AWS CDK deployment, blue-green and canary                               | ✅ done |
-| 7     | Resilience tests, load tests, docs polish                               | next    |
-| 8     | Device-specific aggregation, TV UI                                      |         |
+| 7     | Resilience tests, load tests, rate limits, docs                         | ✅ done |
+| 8     | Device-specific aggregation, TV UI                                      | next    |
 | 9     | Optional: Helm chart, EKS                                               |         |
